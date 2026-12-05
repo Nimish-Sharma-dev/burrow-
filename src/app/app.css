@@ -1,6 +1,8 @@
 @import '../shared/pet.css';
 @import './vault.css';
 @import './chat.css';
+@import './calendar.css';
+@import './feed.css';
 
 :root {
   --bg: #fbf5ea; --panel: #fffdf8; --panel-2: #f6ecdb; --ribbon: #efe2cc;

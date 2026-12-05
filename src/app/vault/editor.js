@@ -10,7 +10,7 @@ import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { tags as t } from '@lezer/highlight';
 import { yUndoManagerKeymap } from 'y-codemirror.next';
-import { IMAGE_EXT, extOf } from './store.js';
+import { IMAGE_EXT, extOf, parseFrontmatter } from './store.js';
 
 // Handlers are supplied once by the vault view (open links, resolve images, ...).
 export const handlersFacet = Facet.define({ combine: (v) => v[0] || {} });
@@ -397,6 +397,44 @@ const tableField = StateField.define({
   provide: (f) => [EditorView.decorations.from(f), EditorView.atomicRanges.of((v) => v.state.field(f))],
 });
 
+// ------------------------------------------------------------------ note properties (--- block)
+class PropsWidget extends WidgetType {
+  constructor(src) { super(); this.src = src; }
+  eq(o) { return o.src === this.src; }
+  toDOM(view) {
+    const { fm } = parseFrontmatter(this.src + '\n');
+    const wrap = document.createElement('div');
+    wrap.className = 'cm-props'; wrap.tabIndex = 0;
+    wrap.setAttribute('role', 'button'); wrap.setAttribute('aria-label', 'Note properties. Press Enter to edit.');
+    const label = document.createElement('span'); label.className = 'pl'; label.textContent = 'Properties'; wrap.appendChild(label);
+    for (const [k, v] of Object.entries(fm)) {
+      const chip = document.createElement('span'); chip.className = 'pp';
+      const kk = document.createElement('b'); kk.textContent = k;
+      chip.append(kk, document.createTextNode(Array.isArray(v) ? v.join(', ') : String(v)));
+      wrap.appendChild(chip);
+    }
+    const edit = () => { const pos = view.posAtDOM(wrap); view.dispatch({ selection: { anchor: Math.min(pos + 4, view.state.doc.length) } }); view.focus(); };
+    wrap.addEventListener('mousedown', (e) => { e.preventDefault(); edit(); });
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); edit(); } });
+    return wrap;
+  }
+  ignoreEvent() { return true; }
+}
+function buildFront(state) {
+  if (state.facet(modeFacet) !== 'live') return Decoration.none;
+  const m = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?=\r?\n|$)/.exec(state.doc.sliceString(0, Math.min(state.doc.length, 3000)));
+  if (!m) return Decoration.none;
+  const end = m[0].length;
+  // A caret sitting at the very start (where notes open) does not count as editing the block.
+  if (state.selection.ranges.some((r) => r.to > 0 && r.from <= end)) return Decoration.none;
+  return Decoration.set([Decoration.replace({ widget: new PropsWidget(m[0]), block: true }).range(0, end)]);
+}
+const frontField = StateField.define({
+  create: (state) => buildFront(state),
+  update(deco, tr) { return tr.docChanged || tr.selection || tr.startState.facet(modeFacet) !== tr.state.facet(modeFacet) ? buildFront(tr.state) : deco; },
+  provide: (f) => [EditorView.decorations.from(f), EditorView.atomicRanges.of((v) => v.state.field(f))],
+});
+
 // ------------------------------------------------------------------ styling
 const highlight = HighlightStyle.define([
   { tag: t.heading, fontWeight: '700', color: 'var(--ink)' },
@@ -553,7 +591,7 @@ export function makeState(doc, { handlers, mode, onDocChange, collab = null }) {
     extensions: [
       handlersFacet.of(handlers),
       modeCompartment.of(modeFacet.of(mode)),
-      ...(collab ? collab : [history()]), tableField, drawSelection(), dropCursor(), indentOnInput(), bracketMatching(), closeBrackets(),
+      ...(collab ? collab : [history()]), tableField, frontField, drawSelection(), dropCursor(), indentOnInput(), bracketMatching(), closeBrackets(),
       highlightActiveLine(), highlightSelectionMatches(),
       markdown({ base: markdownLanguage }),
       syntaxHighlighting(highlight),

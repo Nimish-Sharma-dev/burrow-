@@ -9,11 +9,11 @@ const ALIAS = { photo: 'image', photos: 'image', picture: 'image', image: 'image
 
 export function searchAll(raw) {
   let scope = '';
-  const q = (raw || '').replace(/\bin:(notes|chat|files)\b/gi, (m, s) => { scope = s.toLowerCase(); return ''; }).trim();
+  const q = (raw || '').replace(/\bin:(notes|chat|files|feed)\b/gi, (m, s) => { scope = s.toLowerCase(); return ''; }).trim();
   const f = ChatStore.parseQuery(q);
   if (f.has) f.has = ALIAS[f.has] || f.has;
   const chatOnly = !!(f.from || f.has || f.before || f.after);
-  const out = { notes: [], chat: [], files: [], terms: f.terms };
+  const out = { notes: [], chat: [], files: [], feed: [], terms: f.terms };
   if (!q) return out;
 
   if ((!scope || scope === 'notes') && !chatOnly && f.terms.length) {
@@ -40,15 +40,16 @@ export function searchAll(raw) {
   if ((!scope || scope === 'chat') && sync.enabled) {
     out.chat = sync.chat.search(f).slice(-40).reverse();
   }
+  if ((!scope || scope === 'feed') && sync.enabled && !f.has && !f.before && !f.after) out.feed = sync.feed.search(f).slice(0, 15);
   return out;
 }
 
-export function openGlobalSearch({ onNote, onChat, onFile }) {
+export function openGlobalSearch({ onNote, onChat, onFile, onFeed, initial = '' }) {
   const host = document.getElementById('window');
   const o = document.createElement('div'); o.className = 'ov top';
   o.innerHTML = `<div class="pick wide" role="dialog" aria-label="Search">
     <input type="text" placeholder="Search notes, chat and files" aria-label="Search notes, chat and files" spellcheck="false">
-    <div class="phint">Filters: <code>from:me</code> <code>has:photo</code> <code>has:voice</code> <code>has:link</code> <code>before:2026-12-01</code> <code>in:chat</code></div>
+    <div class="phint">Filters: <code>from:me</code> <code>has:photo</code> <code>has:voice</code> <code>has:link</code> <code>before:2026-12-01</code> <code>in:chat</code> <code>in:feed</code></div>
     <div class="plist" role="listbox"></div></div>`;
   host.appendChild(o);
   const input = o.querySelector('input'), list = o.querySelector('.plist');
@@ -63,6 +64,7 @@ export function openGlobalSearch({ onNote, onChat, onFile }) {
     const add = (it, inner) => { html += `<div class="pitem${items.length === sel ? ' sel' : ''}" role="option" data-i="${items.length}">${inner}</div>`; items.push(it); };
     if (r.notes.length) { group('Notes'); r.notes.forEach((n) => add({ type: 'note', n }, `<span class="pl">${esc(n.name)}</span><span class="pd">${n.snips[0] ? hl(n.snips[0].text, r.terms) : esc(n.path)}</span>`)); }
     if (r.chat.length) { group('Chat'); r.chat.forEach((m) => add({ type: 'chat', m }, `<span class="pl">${esc(sync.chat.nameOf(m.from))}</span><span class="pd">${hl(snip(m), r.terms)}</span><kbd>${esc(new Date(m.ts).toLocaleDateString())}</kbd>`)); }
+    if (r.feed.length) { group('Feed'); r.feed.forEach((x) => add({ type: 'feed', x }, `<span class="pl">${esc(sync.feed.nameOf(x.from))}${x.kind === 'comment' ? ' (comment)' : ''}</span><span class="pd">${hl(x.text, r.terms)}</span><kbd>${esc(new Date(x.ts).toLocaleDateString())}</kbd>`)); }
     if (r.files.length) { group('Files'); r.files.forEach((f) => add({ type: 'file', f }, `<span class="pl">${esc(baseName(f.path))}</span><span class="pd">${esc(f.path)}</span>`)); }
     list.innerHTML = items.length ? html : `<div class="pempty">${input.value.trim() ? 'Nothing found.' : 'Start typing to search everything.'}</div>`;
     list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
@@ -71,6 +73,7 @@ export function openGlobalSearch({ onNote, onChat, onFile }) {
     const it = items[i]; if (!it) return; close();
     if (it.type === 'note') onNote(it.n.path, it.n.snips[0]?.at);
     else if (it.type === 'chat') onChat(it.m.id);
+    else if (it.type === 'feed') onFeed?.(it.x.post);
     else onFile(it.f.path);
   };
   input.addEventListener('input', () => { sel = 0; draw(); });
@@ -83,5 +86,5 @@ export function openGlobalSearch({ onNote, onChat, onFile }) {
   list.addEventListener('mousemove', (e) => { const el = e.target.closest('.pitem'); if (el && Number(el.dataset.i) !== sel) { sel = Number(el.dataset.i); draw(); } });
   list.addEventListener('mousedown', (e) => { const el = e.target.closest('.pitem'); if (el) { e.preventDefault(); choose(Number(el.dataset.i)); } });
   o.addEventListener('mousedown', (e) => { if (e.target === o) close(); });
-  draw(); input.focus();
+  input.value = initial; draw(); input.focus(); input.setSelectionRange(input.value.length, input.value.length);
 }

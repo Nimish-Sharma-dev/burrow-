@@ -64,6 +64,7 @@ pub struct Entry {
     path: String,
     is_dir: bool,
     mtime: u64,
+    created: u64,
     size: u64,
 }
 
@@ -81,7 +82,8 @@ fn walk(base: &Path, dir: &Path, out: &mut Vec<Entry>) -> Result<(), String> {
             .map_err(|e| e.to_string())?
             .to_string_lossy()
             .replace('\\', "/");
-        out.push(Entry { path: rel, is_dir: md.is_dir(), mtime: mtime_ms(&md), size: md.len() });
+        let created = md.created().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or_else(|| mtime_ms(&md));
+        out.push(Entry { path: rel, is_dir: md.is_dir(), mtime: mtime_ms(&md), created, size: md.len() });
         if md.is_dir() {
             walk(base, &e.path(), out)?;
         }

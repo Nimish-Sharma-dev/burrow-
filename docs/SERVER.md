@@ -86,6 +86,10 @@ A code works once and expires after 7 days. Only two people can be in a space. *
 
 Messages, reactions, pins and read markers travel through the same ordered log as notes, so catching up after being offline works the same way. Photos, voice messages and files are stored in `DATA_DIR/blobs`. The server never fetches links: the sender's own computer builds link previews.
 
+## Feed
+
+Posts, comments, likes and stories use the same ordered log as chat, and their photos are stored in `DATA_DIR/blobs` like chat attachments. Stories disappear for your partner after 24 hours in the app, but they stay in the log so their author keeps an archive.
+
 ## Updating the server
 
 Stop it, run `cargo build --release` in the `server` folder, and start it again. Your database and attachments in `DATA_DIR` are kept. Update the server before (or together with) the apps, since older servers do not know about chat.

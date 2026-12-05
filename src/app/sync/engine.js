@@ -7,6 +7,7 @@ import { api } from '../vault/api.js';
 import { isMd, noteName, dirOf, baseName, SEED_NOTES } from '../vault/store.js';
 import * as idb from './idb.js';
 import { ChatStore } from '../chat/store.js';
+import { FeedStore } from '../feed/store.js';
 
 const cfgKey = (root) => 'burrow.sync.' + root;
 export const loadConfig = (root) => { try { return JSON.parse(localStorage.getItem(cfgKey(root)) || 'null'); } catch { return null; } };
@@ -59,6 +60,7 @@ export class SyncEngine {
     this.remoteAware = new Map();  // userId -> Map(path -> Set(clientId))
     this.gen = 0;
     this.chat = new ChatStore(this);
+    this.feed = new FeedStore(this, this.chat);
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -86,12 +88,16 @@ export class SyncEngine {
     // Chat state is saved next to lastSeq. If it is behind, replay the log from where chat last was complete.
     const chatSeq = await this.chat.load();
     if (chatSeq < this.meta.lastSeq) this.meta.lastSeq = chatSeq;
+    const feedSeq = await this.feed.load();
+    if (feedSeq < this.meta.lastSeq) this.meta.lastSeq = feedSeq;
     this.store.hooks = {
       created: (p, t) => this.fileCreated(p, t),
       renamed: (f, t, d) => this.fileRenamed(f, t, d),
       deleted: (p, d) => this.fileDeleted(p, d),
       saved: (p, t) => this.noteSaved(p, t),
       blob: (p) => this.blobAdded(p),
+      createdOf: (p) => this.docs.get(p)?.ydoc.getMap('m').get('created'),
+      authorOf: (p) => this.docs.get(p)?.ydoc.getMap('m').get('author'),
     };
     // Reload every known note's CRDT state and notice edits made outside Burrow while it was closed.
     for (const p of [...this.meta.known]) {
@@ -105,7 +111,7 @@ export class SyncEngine {
     clearTimeout(this.retryTimer); clearInterval(this.pingTimer); clearTimeout(this.metaTimer);
     if (this.ws) { this.ws.onclose = null; try { this.ws.close(); } catch {} this.ws = null; }
     for (const d of this.docs.values()) { clearTimeout(d.persistTimer); clearTimeout(d.mirrorTimer); d.awareness.destroy(); d.ydoc.destroy(); }
-    this.docs.clear(); this.outstanding.clear(); this.remoteAware.clear(); this.chat.reset();
+    this.docs.clear(); this.outstanding.clear(); this.remoteAware.clear(); this.chat.reset(); this.feed.reset();
     this.caughtUp = false; this.members = [];
     if (this.store.hooks) this.store.hooks = null;
     this.queue = Promise.resolve();
@@ -146,7 +152,7 @@ export class SyncEngine {
       if (gen !== this.gen) return;
       clearInterval(this.pingTimer);
       this.caughtUp = false; this.ws = null;
-      this.outstanding.clear(); this.chat.inflight.clear();
+      this.outstanding.clear(); this.chat.inflight.clear(); this.feed.inflight.clear();
       this.setStatus('offline');
       this.scheduleRetry(opened);
     };
@@ -193,6 +199,7 @@ export class SyncEngine {
     const info = this.outstanding.get(id); if (!info) return;
     this.outstanding.delete(id);
     if (info.chat) this.chat.onAck(info.chat, seq);
+    if (info.feed) this.feed.onAck(info.feed, seq);
     if (info.op) { this.meta.ops = this.meta.ops.filter((o) => o.opId !== info.op); }
     if (info.doc) {
       const still = [...this.outstanding.values()].some((x) => x.doc === info.doc);
@@ -204,7 +211,7 @@ export class SyncEngine {
   // ------------------------------------------------------------ meta persistence
   saveMetaSoon() {
     clearTimeout(this.metaTimer);
-    this.metaTimer = setTimeout(() => { if (this.cfg && this.meta) { this.chat.persist(); idb.set(this.k('meta'), this.meta).catch(() => {}); } }, 400);
+    this.metaTimer = setTimeout(() => { if (this.cfg && this.meta) { this.chat.persist(); this.feed.persist(); idb.set(this.k('meta'), this.meta).catch(() => {}); } }, 400);
   }
   markKnown(path) { if (!this.meta.known.includes(path)) { this.meta.known.push(path); this.saveMetaSoon(); } }
   markDirty(path) { if (!this.meta.dirty.includes(path)) { this.meta.dirty.push(path); this.saveMetaSoon(); } }
@@ -327,6 +334,7 @@ export class SyncEngine {
       case 'delete': case 'deletedir': if (!own) await this.applyDelete(ev.path, ev.kind === 'deletedir'); break;
       case 'blob': await this.applyBlob(ev.path, ev.extra); break;
       case 'chat': this.chat.applyEvent(ev, this.caughtUp); break;
+      case 'feed': this.feed.applyEvent(ev, this.caughtUp); break;
       default: break;
     }
     if (ev.seq > this.meta.lastSeq) { this.meta.lastSeq = ev.seq; this.saveMetaSoon(); }
@@ -428,7 +436,7 @@ export class SyncEngine {
     this.needsFull.clear();
     await this.flushOps();
     await this.uploadMissingBlobs();
-    this.chat.flush(); this.chat.sendPendingRead();
+    this.chat.flush(); this.chat.sendPendingRead(); this.feed.flush();
     for (const d of this.docs.values()) if (d.watching) { this.raw({ t: 'watch', path: d.path }); this.sendAwareness(d, [d.ydoc.clientID]); }
     if (this.curPath) this.raw({ t: 'presence', path: this.curPath });
     this.saveMetaSoon();
@@ -438,6 +446,11 @@ export class SyncEngine {
   async seedDoc(path, text) {
     const d = await this.getDoc(path);
     if (!d.seeded && d.ytext.length === 0) {
+      const meta = d.ydoc.getMap('m');
+      if (!meta.has('created')) {
+        const hint = this.store.entries.find((e) => e.path === path)?.created || Date.now();
+        d.ydoc.transact(() => { meta.set('created', hint); meta.set('author', this.cfg.userId); }, 'seed');
+      }
       if (text) d.ydoc.transact(() => d.ytext.insert(0, text), 'seed');
       else { this.markKnown(path); this.markDirty(path); this.needsFull.add(path); }
     }

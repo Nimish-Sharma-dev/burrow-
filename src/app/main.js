@@ -8,11 +8,19 @@ import { PetSprite } from '../shared/sprite.js';
 import { createVault } from './vault/vault-view.js';
 import { renderConnectPage } from './sync/ui.js';
 import { createChat } from './chat/chat-view.js';
+import { createCalendar } from './calendar/calendar-view.js';
+import { createFeed } from './feed/feed-view.js';
+import { startReminders } from './calendar/reminders.js';
+import { toast } from './vault/dialogs.js';
 import { openGlobalSearch } from './search.js';
 import { sync } from './sync/index.js';
 
 const vault = createVault({ onConnect: () => go('connect') });
 const chatView = createChat({ onOpenNote: (p) => openNote(p), onOpenConnect: () => go('connect') });
+
+const calendarView = createCalendar({ onOpenNote: (p) => openNote(p) });
+const feedView = createFeed({ onSearch: (q) => openSearch(q), onOpenUrl: (u) => invoke('open_url', { url: u }).catch(() => {}) });
+feedView.el.addEventListener('connect', () => go('connect'));
 
 function openNote(path, at) { go('vault'); vault.openPath(path, at !== undefined ? { at } : {}); }
 function openChatMessage(id) { go('chat'); setTimeout(() => chatView.jumpTo(id), 60); }
@@ -164,8 +172,8 @@ const ICONS = {
 const SECTIONS = [
   { id: 'vault', label: 'Vault', part: 2, note: '' },
   { id: 'chat', label: 'Chat', part: 4, note: '' },
-  { id: 'feed', label: 'Feed', part: 5, note: 'Posts and 24-hour stories for the two of you.' },
-  { id: 'calendar', label: 'Calendar', part: 5, note: 'Every note by date, plus daily notes and reminders.' },
+  { id: 'feed', label: 'Feed', part: 5, note: '' },
+  { id: 'calendar', label: 'Calendar', part: 5, note: '' },
   { id: 'connect', label: 'Connect', part: 3 },
   { id: 'pet', label: 'Pet', part: 1 },
 ];
@@ -179,7 +187,7 @@ function buildRibbon() {
     b.dataset.label = s.label;
     b.setAttribute('aria-label', s.label);
     if (s.id === current) b.setAttribute('aria-current', 'page');
-    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[s.id]}</svg>${s.id === 'chat' ? '<span class="badge" hidden></span>' : ''}`;
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[s.id]}</svg>${s.id === 'chat' || s.id === 'feed' ? '<span class="badge" hidden></span>' : ''}`;
     b.addEventListener('click', () => go(s.id));
     ribbon.appendChild(b);
   }
@@ -187,26 +195,44 @@ function buildRibbon() {
 
 // ---- unread badge on the Chat icon, and the pet's reaction to a voice message
 function updateBadge() {
-  const b = ribbon.querySelector('[data-label="Chat"] .badge'); if (!b) return;
-  const n = sync.enabled && current !== 'chat' ? sync.chat.unread() : 0;
-  b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n);
-  ribbon.querySelector('[data-label="Chat"]')?.setAttribute('aria-label', n ? `Chat, ${n} unread` : 'Chat');
+  const set = (label, n) => {
+    const btn = ribbon.querySelector(`[data-label="${label}"]`); const b = btn?.querySelector('.badge'); if (!b) return;
+    b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n);
+    btn.setAttribute('aria-label', n ? `${label}, ${n} new` : label);
+  };
+  set('Chat', sync.enabled && current !== 'chat' ? sync.chat.unread() : 0);
+  set('Feed', sync.enabled && current !== 'feed' ? sync.feed.unseenCount() : 0);
 }
+sync.feed.on(() => updateBadge());
 sync.chat.on((kind, d) => {
   updateBadge();
   if (kind === 'incoming' && d.msg.att.some((a) => a.kind === 'voice')) emit('pet-command', { state: 'listening', ms: 6000, remote: true });
 });
 sync.on((k) => { if (k === 'config' || k === 'status') updateBadge(); });
 
-// ---- Ctrl+K searches notes, chat and files from any section
-document.addEventListener('keydown', (e) => {
-  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'k' || !visible || document.querySelector('#window .ov')) return;
-  e.preventDefault();
+// ---- Ctrl+K searches notes, chat, feed and files from any section
+function openSearch(initial = '') {
+  if (document.querySelector('#window .ov')) return;
   openGlobalSearch({
+    initial,
     onNote: (path, at) => openNote(path, at), onChat: (id) => openChatMessage(id),
+    onFeed: (id) => { go('feed'); feedView.openPost(id); },
     onFile: (path) => { go('vault'); vault.openPath(path); },
   });
+}
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'k' || !visible || document.querySelector('#window .ov')) return;
+  e.preventDefault(); openSearch();
 });
+
+// ---- reminders: a checklist item with an @date in any note nudges the pet when it is due
+let lastReminder = null;
+function fireReminders(list) {
+  lastReminder = { date: list[0].date };
+  emit('pet-command', { state: 'nudge', sticky: true });
+  if (visible) toast(`Reminder: ${list[0].text}${list.length > 1 ? ` (and ${list.length - 1} more)` : ''}`);
+}
+listen('nudge-clicked', () => { if (lastReminder) { go('calendar'); calendarView.openDate(lastReminder.date); lastReminder = null; } });
 
 let previewSprite = null;
 function go(id) {
@@ -216,9 +242,11 @@ function go(id) {
   titleEl.textContent = `Burrow \u2013 ${s.label}`;
   buildRibbon();
   previewSprite = null;
-  content.classList.toggle('flush', id === 'vault' || id === 'chat');
+  content.classList.toggle('flush', ['vault', 'chat', 'calendar', 'feed'].includes(id));
   if (id === 'vault') { content.replaceChildren(vault.el); vault.onShow(); return; }
   if (id === 'chat') { content.replaceChildren(chatView.el); chatView.onShow(); updateBadge(); return; }
+  if (id === 'calendar') { content.replaceChildren(calendarView.el); calendarView.onShow(); return; }
+  if (id === 'feed') { content.replaceChildren(feedView.el); feedView.onShow(); updateBadge(); return; }
   content.replaceChildren();
   if (id === 'pet') return renderPetPage();
   if (id === 'connect') return renderConnectPage(content);
@@ -396,6 +424,6 @@ window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => e.preventDefault());
 
 go('vault');
-vault.start();
+vault.start().then(() => startReminders({ onFire: fireReminders }));
 syncMaximized();
 emit('request-pet-center', {});
