@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Burrow</title>
+    <link rel="stylesheet" href="/src/app/app.css" />
+  </head>
+  <body>
+    <div id="stage" class="pre">
+      <div id="window" class="window">
+        <header class="titlebar" data-tauri-drag-region>
+          <div class="dots" role="group" aria-label="Window controls">
+            <button class="dot close" id="btn-close" aria-label="Close to pet" title="Close"><span>&#215;</span></button>
+            <button class="dot min" id="btn-min" aria-label="Fold into pet" title="Minimise into pet"><span>&#8722;</span></button>
+            <button class="dot max" id="btn-max" aria-label="Maximise" title="Maximise"><span>+</span></button>
+          </div>
+          <div class="title" data-tauri-drag-region id="title">Burrow</div>
+        </header>
+        <div class="body">
+          <nav class="ribbon" aria-label="Sections" id="ribbon"></nav>
+          <main class="content" id="content"></main>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/app/main.js"></script>
+  </body>
+</html>

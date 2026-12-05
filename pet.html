@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Burrow Pet</title>
+    <link rel="stylesheet" href="/src/pet/pet-window.css" />
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="menu" hidden role="menu" aria-label="Pet menu">
+      <button data-act="open" role="menuitem">Open Burrow</button>
+      <button data-act="nap" role="menuitem">Take a nap</button>
+      <hr />
+      <div class="menu-label">Activity</div>
+      <button data-act="activity" data-value="calm" role="menuitemradio"><span class="tick"></span>Calm</button>
+      <button data-act="activity" data-value="normal" role="menuitemradio"><span class="tick"></span>Normal</button>
+      <button data-act="activity" data-value="lively" role="menuitemradio"><span class="tick"></span>Lively</button>
+      <hr />
+      <button data-act="ontop" role="menuitemcheckbox"><span class="tick"></span>Keep on top</button>
+      <hr />
+      <button data-act="quit" role="menuitem" class="danger">Quit Burrow</button>
+    </div>
+    <script type="module" src="/src/pet/pet.js"></script>
+  </body>
+</html>

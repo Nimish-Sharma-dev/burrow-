@@ -1,0 +1,23 @@
+@import '../shared/pet.css';
+
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+body { font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; cursor: default; }
+#stage { position: absolute; inset: 0; }
+.pet-img { cursor: grab; }
+
+#menu {
+  position: absolute; z-index: 10; min-width: 176px; padding: 6px;
+  background: #fff8ee; color: #3b2a1c; border: 1px solid #e8d3b6; border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(60, 35, 10, .28);
+}
+#menu[hidden] { display: none; }
+#menu button {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+#menu button:hover, #menu button:focus-visible { background: #f6e4c8; outline: none; }
+#menu button.danger { color: #a3341f; }
+#menu hr { border: 0; border-top: 1px solid #ecdcc4; margin: 5px 4px; }
+#menu .menu-label { padding: 4px 10px 2px; font-size: 11.5px; color: #8a6d4f; }
+#menu .tick { width: 12px; display: inline-block; text-align: center; font-size: 12px; }
+#menu button[aria-checked="true"] .tick::before { content: '\2713'; }

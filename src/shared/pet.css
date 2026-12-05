@@ -1,0 +1,61 @@
+/* Pet rendering + motion. Motions are named so pet packs can pick one (manifest "motion"). */
+.pet-stage { position: relative; overflow: visible; user-select: none; }
+.pet-shadow { position: absolute; border-radius: 50%; background: radial-gradient(closest-side, rgba(40,30,60,.28), rgba(40,30,60,0)); pointer-events: none; }
+.pet-mover { position: absolute; inset: 0; will-change: transform; }
+.pet-mover.flip { transform: scaleX(-1); }
+.pet-body { position: absolute; }
+.pet-body.swap { animation: swap-in .16s ease-out; }
+.pet-img, .pet-fx { position: absolute; left: 0; top: 0; pointer-events: none; -webkit-user-drag: none; image-rendering: auto; }
+.pet-fx { position: absolute; }
+
+@keyframes swap-in { from { transform: scale(.93, 1.06); } to { transform: scale(1); } }
+
+/* Motions apply to .pet-body so flipping (on .pet-mover) never fights the animation. */
+.pet-mover[data-motion="breathe"] .pet-body { animation: breathe 3.4s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-mover[data-motion="sleep"]   .pet-body { animation: breathe 5s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-mover[data-motion="bounce"]  .pet-body { animation: hop .9s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-mover[data-motion="cheer"]   .pet-body { animation: cheer .7s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-mover[data-motion="run"]     .pet-body { animation: run .3s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-mover[data-motion="type"]    .pet-body { animation: typebob .36s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-mover[data-motion="peek"]    .pet-body { animation: peek 1.3s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-mover[data-motion="sway"]    .pet-body { animation: sway 1.4s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-mover[data-motion="party"]   .pet-body { animation: party .8s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-mover[data-motion="tilt"]    .pet-body { animation: tilt 2s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-mover[data-motion="chew"]    .pet-body { animation: chew .34s ease-in-out infinite; transform-origin: 50% 100%; }
+.pet-mover[data-motion="lifted"]  .pet-body { animation: lifted .5s ease-in-out infinite; transform-origin: 50% 0%; }
+.pet-mover[data-motion="none"]    .pet-body { animation: none; }
+
+@keyframes breathe { 0%,100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 1.03); } }
+@keyframes hop { 0%,100% { transform: translateY(0) scale(1.04, .94); } 40% { transform: translateY(-14px) scale(.97, 1.04); } }
+@keyframes cheer { 0%,100% { transform: translateY(0) rotate(-2.5deg) scale(1.03, .96); } 50% { transform: translateY(-12px) rotate(2.5deg) scale(.98, 1.03); } }
+@keyframes run { 0%,100% { transform: translateY(0) rotate(-2deg) scale(1.04, .95); } 50% { transform: translateY(-11px) rotate(2deg) scale(.98, 1.03); } }
+@keyframes typebob { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(1.5px) rotate(-.6deg); } }
+@keyframes peek { 0%,100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-6px) scale(1.01, 1.03); } }
+@keyframes sway { 0%,100% { transform: rotate(-3deg) translateY(0); } 50% { transform: rotate(3deg) translateY(-3px); } }
+@keyframes party { 0%,100% { transform: translateY(0) scale(1.05, .93); } 45% { transform: translateY(-20px) scale(.96, 1.06) rotate(3deg); } }
+@keyframes tilt { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes chew { 0%,100% { transform: scale(1, 1); } 50% { transform: scale(1.015, .985) translateY(1px); } }
+@keyframes lifted { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+
+/* Effect layers */
+.fx-pop    { animation: fx-pop 1.1s ease-in-out infinite; transform-origin: 50% 100%; }
+.fx-bob    { animation: fx-bob 1.4s ease-in-out infinite; }
+.fx-zzz    { animation: fx-zzz 2.6s ease-in-out infinite; opacity: 0; }
+.fx-note   { animation: fx-note 1.8s ease-in-out infinite; }
+.fx-rise   { animation: fx-rise 2.2s ease-in infinite; opacity: 0; }
+.fx-twinkle{ animation: fx-twinkle 1s ease-in-out infinite; }
+.fx-streak { animation: fx-streak .3s linear infinite; }
+.fx-dust   { animation: fx-dust .6s ease-out infinite; }
+
+@keyframes fx-pop { 0%,100% { transform: scale(.85); opacity: .65; } 50% { transform: scale(1.12); opacity: 1; } }
+@keyframes fx-bob { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-5px) rotate(4deg); } }
+@keyframes fx-zzz { 0% { transform: translate(0, 10px) scale(.7); opacity: 0; } 25% { opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(8px, -16px) scale(1.05); opacity: 0; } }
+@keyframes fx-note { 0%,100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-8px) rotate(8deg); } }
+@keyframes fx-rise { 0% { transform: translateY(8px) scale(.6); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-22px) scale(1.1); opacity: 0; } }
+@keyframes fx-twinkle { 0%,100% { transform: scale(.6) rotate(0); opacity: .5; } 50% { transform: scale(1.15) rotate(20deg); opacity: 1; } }
+@keyframes fx-streak { 0% { transform: translateX(6px); opacity: .2; } 50% { opacity: 1; } 100% { transform: translateX(-8px); opacity: 0; } }
+@keyframes fx-dust { 0% { transform: translateX(6px) scale(.6); opacity: 0; } 30% { opacity: .9; } 100% { transform: translateX(-10px) scale(1.2); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) { .pet-mover .pet-body, .pet-fx { animation-duration: 0s !important; } }
+.reduce-motion .pet-mover .pet-body, .reduce-motion .pet-fx { animation: none !important; }
+.reduce-motion .fx-zzz, .reduce-motion .fx-rise { opacity: 1 !important; }

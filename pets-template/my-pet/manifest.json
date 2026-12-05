@@ -1,0 +1,338 @@
+{
+  "format": 1,
+  "id": "my-pet",
+  "name": "My Pet (copy of the hamster)",
+  "author": "You",
+  "version": "1.0.0",
+  "note": "Reference height (px of the idle image) used to scale all states consistently.",
+  "referenceHeight": 332,
+  "states": {
+    "idle": {
+      "image": "img/p01.png",
+      "size": [
+        289,
+        332
+      ],
+      "feet": [
+        144,
+        327
+      ],
+      "effects": []
+    },
+    "wave": {
+      "image": "img/p02.png",
+      "size": [
+        303,
+        331
+      ],
+      "feet": [
+        151,
+        326
+      ],
+      "effects": [
+        {
+          "image": "img/p02_0.png",
+          "x": 275,
+          "y": 45,
+          "w": 44,
+          "h": 39,
+          "anim": "pop",
+          "delay": 0.0
+        },
+        {
+          "image": "img/p02_1.png",
+          "x": 260,
+          "y": 25,
+          "w": 34,
+          "h": 45,
+          "anim": "pop",
+          "delay": 0.35
+        },
+        {
+          "image": "img/p02_2.png",
+          "x": 283,
+          "y": 75,
+          "w": 40,
+          "h": 29,
+          "anim": "pop",
+          "delay": 0.7
+        }
+      ],
+      "motion": "cheer"
+    },
+    "sleep": {
+      "image": "img/p03.png",
+      "size": [
+        342,
+        233
+      ],
+      "feet": [
+        171,
+        228
+      ],
+      "effects": [
+        {
+          "image": "img/p03_0.png",
+          "x": 251,
+          "y": -52,
+          "w": 42,
+          "h": 41,
+          "anim": "zzz",
+          "delay": 0.0
+        },
+        {
+          "image": "img/p03_1.png",
+          "x": 222,
+          "y": -22,
+          "w": 40,
+          "h": 39,
+          "anim": "zzz",
+          "delay": 0.35
+        },
+        {
+          "image": "img/p03_2.png",
+          "x": 218,
+          "y": 15,
+          "w": 19,
+          "h": 23,
+          "anim": "zzz",
+          "delay": 0.7
+        }
+      ],
+      "motion": "sleep"
+    },
+    "confused": {
+      "image": "img/p04.png",
+      "size": [
+        286,
+        337
+      ],
+      "feet": [
+        143,
+        332
+      ],
+      "effects": [
+        {
+          "image": "img/p04_0.png",
+          "x": 258,
+          "y": 6,
+          "w": 61,
+          "h": 73,
+          "anim": "bob",
+          "delay": 0.0
+        },
+        {
+          "image": "img/p04_1.png",
+          "x": 272,
+          "y": 75,
+          "w": 27,
+          "h": 28,
+          "anim": "bob",
+          "delay": 0.35
+        }
+      ],
+      "motion": "tilt"
+    },
+    "listening": {
+      "image": "img/p05.png",
+      "size": [
+        299,
+        284
+      ],
+      "feet": [
+        149,
+        279
+      ],
+      "effects": [
+        {
+          "image": "img/p05_0.png",
+          "x": 285,
+          "y": 5,
+          "w": 50,
+          "h": 50,
+          "anim": "note",
+          "delay": 0.0
+        },
+        {
+          "image": "img/p05_1.png",
+          "x": -24,
+          "y": 21,
+          "w": 42,
+          "h": 51,
+          "anim": "note",
+          "delay": 0.35
+        },
+        {
+          "image": "img/p05_2.png",
+          "x": 306,
+          "y": 56,
+          "w": 40,
+          "h": 46,
+          "anim": "note",
+          "delay": 0.7
+        }
+      ],
+      "motion": "sway"
+    },
+    "nudge": {
+      "image": "img/p06.png",
+      "size": [
+        360,
+        183
+      ],
+      "feet": [
+        180,
+        178
+      ],
+      "effects": [
+        {
+          "image": "img/p06_0.png",
+          "x": 301,
+          "y": -8,
+          "w": 40,
+          "h": 51,
+          "anim": "pop",
+          "delay": 0.0
+        },
+        {
+          "image": "img/p06_1.png",
+          "x": 318,
+          "y": 22,
+          "w": 48,
+          "h": 39,
+          "anim": "pop",
+          "delay": 0.35
+        }
+      ],
+      "motion": "peek"
+    },
+    "snack": {
+      "image": "img/p07.png",
+      "size": [
+        258,
+        303
+      ],
+      "feet": [
+        129,
+        298
+      ],
+      "effects": [
+        {
+          "image": "img/p07_0.png",
+          "x": 265,
+          "y": 73,
+          "w": 58,
+          "h": 55,
+          "anim": "rise",
+          "delay": 0.0
+        }
+      ],
+      "motion": "chew"
+    },
+    "typing": {
+      "image": "img/p08.png",
+      "size": [
+        273,
+        281
+      ],
+      "feet": [
+        136,
+        276
+      ],
+      "effects": [],
+      "motion": "type"
+    },
+    "walk": {
+      "image": "img/p09.png",
+      "size": [
+        299,
+        279
+      ],
+      "feet": [
+        149,
+        274
+      ],
+      "effects": [
+        {
+          "image": "img/p09_0.png",
+          "x": -55,
+          "y": 203,
+          "w": 83,
+          "h": 76,
+          "anim": "dust",
+          "delay": 0.0
+        },
+        {
+          "image": "img/p09_3.png",
+          "x": -35,
+          "y": 92,
+          "w": 69,
+          "h": 18,
+          "anim": "streak",
+          "delay": 1.05
+        },
+        {
+          "image": "img/p09_4.png",
+          "x": -14,
+          "y": 72,
+          "w": 58,
+          "h": 17,
+          "anim": "streak",
+          "delay": 1.4
+        },
+        {
+          "image": "img/p09_5.png",
+          "x": -18,
+          "y": 112,
+          "w": 44,
+          "h": 18,
+          "anim": "streak",
+          "delay": 1.75
+        }
+      ],
+      "motion": "run",
+      "facing": "right"
+    },
+    "celebrate": {
+      "image": "img/p12.png",
+      "size": [
+        255,
+        308
+      ],
+      "feet": [
+        127,
+        303
+      ],
+      "effects": [
+        {
+          "image": "img/p12_0.png",
+          "x": -37,
+          "y": 122,
+          "w": 43,
+          "h": 50,
+          "anim": "twinkle",
+          "delay": 0.0
+        },
+        {
+          "image": "img/p12_1.png",
+          "x": 213,
+          "y": 15,
+          "w": 43,
+          "h": 50,
+          "anim": "twinkle",
+          "delay": 0.35
+        },
+        {
+          "image": "img/p12_2.png",
+          "x": 242,
+          "y": 58,
+          "w": 30,
+          "h": 33,
+          "anim": "twinkle",
+          "delay": 0.7
+        }
+      ],
+      "motion": "party"
+    }
+  }
+}
