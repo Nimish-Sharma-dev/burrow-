@@ -154,6 +154,28 @@ fn quit_app(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            // Position and reveal the transparent pet window from Rust on startup so WebView2
+            // lays out its viewport immediately instead of staying throttled while hidden.
+            if let Some(pet) = app.get_webview_window("pet") {
+                if let Ok(Some(mon)) = pet.primary_monitor() {
+                    let sf = mon.scale_factor();
+                    let wa = mon.work_area();
+                    let sz = pet.outer_size().unwrap_or(tauri::PhysicalSize::new(
+                        (320.0 * sf).round() as u32,
+                        (340.0 * sf).round() as u32,
+                    ));
+                    let w = if sz.width > 0 { sz.width as i32 } else { (320.0 * sf).round() as i32 };
+                    let h = if sz.height > 0 { sz.height as i32 } else { (340.0 * sf).round() as i32 };
+                    let x = wa.position.x + wa.size.width as i32 - w - (24.0 * sf).round() as i32;
+                    let y = wa.position.y + wa.size.height as i32 - h + (20.0 * sf).round() as i32;
+                    let _ = pet.set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(x, y)));
+                }
+                let _ = pet.set_always_on_top(true);
+                let _ = pet.show();
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             list_pet_packs,
             read_pet_pack,

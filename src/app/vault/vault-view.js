@@ -5,6 +5,7 @@ import { makeState, setMode, toggleBold, toggleItalic, toggleTask, refreshEffect
 import { askText, confirmBox, toast, contextMenu, pickList, fuzzy, esc } from './dialogs.js';
 import { mountGraph } from './graph.js';
 import { sync } from '../sync/index.js';
+import { ensureDaily, pinNoteToDate, dateKey } from '../notes-api.js';
 
 const WS_KEY = 'burrow.vault.ws';
 const ICON = {
@@ -747,6 +748,13 @@ export function createVault(opts = {}) {
     return [
       { name: 'New note', hint: 'Ctrl+N', run: () => newNote() },
       { name: 'New folder', run: () => newFolder() },
+      { name: "Open today's note", run: async () => { try { openPath(await ensureDaily()); } catch (e) { toast(String(e), 'err'); } } },
+      { name: 'Pin note to a date on the calendar\u2026', run: async () => {
+        if (!hasNote()) return;
+        const k = await askText({ title: 'Pin to a date', value: dateKey(new Date()), confirmLabel: 'Pin', note: 'Use YYYY-MM-DD. The note then shows on that day of the calendar.' });
+        if (k && /^\d{4}-\d{2}-\d{2}$/.test(k)) await pinNoteToDate(activePane.active.path, k); else if (k) toast('Please use the form YYYY-MM-DD', 'err');
+      } },
+      { name: 'Remove the pinned date from this note', run: () => { if (hasNote()) pinNoteToDate(activePane.active.path, ''); } },
       { name: 'Open quick switcher', hint: 'Ctrl+O', run: quickSwitcher },
       { name: 'Search in vault', hint: 'Ctrl+Shift+F', run: () => showSearch(qInput.value) },
       { name: 'Switch between live preview and source', hint: 'Ctrl+E', run: toggleMode },

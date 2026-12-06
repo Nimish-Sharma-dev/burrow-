@@ -49,15 +49,41 @@ function maskCode(text) {
     .replace(/`[^`\n]*`/g, (m) => ' '.repeat(m.length));
 }
 
+const TASK = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/;
+const DATE_TOK = /@(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?/;
+
+/** Reads a leading "---" properties block (date, tags, ...). */
+export function parseFrontmatter(text) {
+  const m = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!m) return { fm: {}, end: 0, tags: [] };
+  const fm = {}, tags = []; let listKey = null;
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
+    if (kv) {
+      listKey = null;
+      const k = kv[1].toLowerCase(), v = kv[2].trim();
+      if (v === '') { listKey = k; fm[k] = []; continue; }
+      if (k === 'tags' || k === 'tag') v.replace(/^\[|\]$/g, '').split(/[,\s]+/).filter(Boolean).forEach((t) => tags.push(t.replace(/^#/, '')));
+      else fm[k] = v.replace(/^["']|["']$/g, '');
+    } else if (listKey) {
+      const li = /^\s*-\s+(.+)$/.exec(line);
+      if (li) { const v = li[1].trim().replace(/^["']|["']$/g, ''); if (listKey === 'tags' || listKey === 'tag') tags.push(v.replace(/^#/, '')); else fm[listKey].push(v); }
+    }
+  }
+  return { fm, end: m[0].length, tags };
+}
+
 export function parseNote(text) {
-  const masked = maskCode(text);
+  const front = parseFrontmatter(text);
+  let masked = maskCode(text);
+  if (front.end) masked = masked.slice(0, front.end).replace(/[^\n]/g, ' ') + masked.slice(front.end);
   const links = [];
   for (const m of masked.matchAll(WIKI)) {
     const target = (m[2] || '').trim();
     if (!target && !m[3]) continue;
     links.push({ target, heading: m[3] || '', alias: m[4] || '', embed: m[1] === '!', index: m.index });
   }
-  const tags = new Set();
+  const tags = new Set(front.tags);
   for (const m of masked.matchAll(TAG)) {
     if (/^\d+$/.test(m[2])) continue;
     tags.add(m[2]);
@@ -65,7 +91,17 @@ export function parseNote(text) {
   const headings = [];
   const re = /^(#{1,6})\s+(.+?)\s*#*\s*$/gm;
   for (const m of masked.matchAll(re)) headings.push({ level: m[1].length, text: m[2], index: m.index });
-  return { links, tags, headings };
+  // Checklist items with an @date (and optional time) are reminders.
+  const tasks = []; let off = 0;
+  for (const line of masked.split('\n')) {
+    const tm = TASK.exec(line);
+    if (tm) {
+      const dm = DATE_TOK.exec(tm[2]);
+      if (dm) tasks.push({ index: off, done: tm[1] !== ' ', text: tm[2].replace(DATE_TOK, '').replace(/\s+/g, ' ').trim(), date: dm[1], time: dm[2] ? dm[2].padStart(5, '0') : '' });
+    }
+    off += line.length + 1;
+  }
+  return { links, tags, headings, fm: front.fm, tasks };
 }
 
 class Store {
@@ -180,6 +216,16 @@ class Store {
     for (const n of this.notes.values()) for (const t of n.tags) map.set(t, (map.get(t) || 0) + 1);
     return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }
+
+  /** When a note was created: from its shared document if it has one, otherwise from the file. */
+  createdOf(path) {
+    const h = this.hooks?.createdOf?.(path);
+    if (h) return h;
+    const e = this.entries.find((x) => x.path === path);
+    return e?.created || e?.mtime || 0;
+  }
+  /** Who created a note (a user id), or '' when unknown. */
+  authorOf(path) { return this.hooks?.authorOf?.(path) || ''; }
 
   folders() { return this.entries.filter((e) => e.is_dir).map((e) => e.path).sort(); }
 

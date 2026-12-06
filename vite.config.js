@@ -3,7 +3,7 @@ import { resolve } from 'path';
 
 export default defineConfig({
   clearScreen: false,
-  server: { port: 1420, strictPort: true },
+  server: { host: true, port: 1420, strictPort: true },
   build: {
     target: 'chrome105',
     rollupOptions: {

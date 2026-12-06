@@ -463,30 +463,31 @@ fn handle_msg(app: &App, user: &User, conn: u64, tx: &mpsc::UnboundedSender<Stri
             }
             app.broadcast_presence(space);
         }
-        "chat" => {
-            // Chat operations (message, edit, delete, reaction, pin, read) share the ordered event log.
+        "chat" | "feed" => {
+            // Chat and feed operations (message, post, comment, like, story, ...) share the ordered event log.
+            let ekind = t.to_string();
             // The client gives every operation a unique "oid", so a resend after a lost ack is not stored twice.
             let op = &v["op"];
             let oid = op["oid"].as_str().unwrap_or("").to_string();
             let kind = op["op"].as_str().unwrap_or("").to_string();
             let raw = op.to_string();
-            if oid.is_empty() || oid.len() > 64 || raw.len() > 64 * 1024 || kind.is_empty() { return fail("Bad chat message"); }
+            if oid.is_empty() || oid.len() > 64 || raw.len() > 64 * 1024 || kind.is_empty() { return fail("Bad message"); }
             {
                 let db = app.db.lock().unwrap();
                 let dup: Option<i64> = db
-                    .query_row("SELECT seq FROM events WHERE space = ?1 AND kind = 'chat' AND (extra = ?2 OR extra = 'read:' || ?2)", params![space, oid], |r| r.get(0))
+                    .query_row("SELECT seq FROM events WHERE space = ?1 AND kind = ?3 AND (extra = ?2 OR extra = 'read:' || ?2)", params![space, oid, ekind], |r| r.get(0))
                     .optional()
                     .unwrap();
                 if let Some(seq) = dup { drop(db); ack(seq); return; }
-                if kind == "read" {
+                if ekind == "chat" && kind == "read" {
                     // Only the newest read marker per person matters.
                     db.execute("DELETE FROM events WHERE space = ?1 AND kind = 'chat' AND author = ?2 AND extra LIKE 'read:%'", params![space, user.id]).unwrap();
                 }
             }
-            let extra = if kind == "read" { format!("read:{}", oid) } else { oid };
-            let seq = app.insert_event(space, "chat", "chat", &extra, raw.as_bytes(), &user.id);
+            let extra = if ekind == "chat" && kind == "read" { format!("read:{}", oid) } else { oid };
+            let seq = app.insert_event(space, &ekind, &ekind, &extra, raw.as_bytes(), &user.id);
             ack(seq);
-            app.broadcast(space, Some(conn), &event_json(seq, "chat", "chat", &extra, raw.as_bytes(), &user.id).to_string());
+            app.broadcast(space, Some(conn), &event_json(seq, &ekind, &ekind, &extra, raw.as_bytes(), &user.id).to_string());
         }
         "typing" => {
             let on = v["on"].as_bool().unwrap_or(false);

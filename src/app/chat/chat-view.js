@@ -130,6 +130,7 @@ export function createChat({ onOpenNote, onOpenConnect }) {
     if (m.deleted) body = '<div class="gone">This message was deleted</div>';
     else {
       if (m.reply) { const r = chat.get(m.reply); body += `<button type="button" class="q" data-jump="${esc(m.reply)}"><b>${esc(r ? chat.nameOf(r.from) : '')}</b><span>${esc(snippetOf(r))}</span></button>`; }
+      if (m.story) body += `<div class="sref">${m.story.hash ? `<img data-hash="${m.story.hash}" data-mime="${esc(m.story.mime || 'image/jpeg')}" alt="">` : `<span class="st-t" style="background:${esc(m.story.bg || '#e7a548')}">${esc((m.story.text || '').slice(0, 30))}</span>`}<b>Replied to ${m.story.owner === chat.me ? 'your' : esc(chat.nameOf(m.story.owner)) + "'s"} story</b></div>`;
       const imgs = m.att.map((a, i) => ({ a, i })).filter((x) => x.a.kind === 'image');
       if (imgs.length) body += `<div class="ims n${Math.min(imgs.length, 4)}">${imgs.map(({ a, i }) => `<button type="button" class="im" data-img="${m.id}:${i}" aria-label="Open photo ${esc(a.name)}" style="aspect-ratio:${a.w && a.h ? Math.min(2, Math.max(0.5, a.w / a.h)) : 1.3}"><img data-hash="${a.thumb || a.hash}" data-mime="${a.thumb ? 'image/jpeg' : esc(a.mime)}" alt="${esc(a.name)}"></button>`).join('')}</div>`;
       m.att.forEach((a, i) => {

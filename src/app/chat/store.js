@@ -67,12 +67,12 @@ export class ChatStore {
         if (m) { if (seq && !m.seq) m.seq = seq; break; }
         this.msgs.set(op.id, {
           id: op.id, from: author, ts: op.ts || Date.now(), text: String(op.text || '').slice(0, 8000), reply: op.reply || null,
-          att: Array.isArray(op.att) ? op.att.slice(0, 12) : [], card: op.card || null, preview: op.preview || null,
+          att: Array.isArray(op.att) ? op.att.slice(0, 12) : [], card: op.card || null, preview: op.preview || null, story: op.story || null,
           seq: seq || 0, edited: 0, deleted: false, pinned: false, reactions: {},
         });
         break;
       case 'edit': if (m && m.from === author && !m.deleted) { m.text = String(op.text || '').slice(0, 8000); m.edited = op.ts || Date.now(); } break;
-      case 'del': if (m && m.from === author) { m.deleted = true; m.text = ''; m.att = []; m.card = null; m.preview = null; m.reactions = {}; m.pinned = false; } break;
+      case 'del': if (m && m.from === author) { m.deleted = true; m.text = ''; m.att = []; m.card = null; m.preview = null; m.story = null; m.reactions = {}; m.pinned = false; } break;
       case 'react': if (m && !m.deleted && op.emoji) {
         const list = m.reactions[op.emoji] || (m.reactions[op.emoji] = []);
         const i = list.indexOf(author);
@@ -99,10 +99,10 @@ export class ChatStore {
     return op;
   }
 
-  send({ text = '', reply = null, att = [], card = null, preview = null }) {
+  send({ text = '', reply = null, att = [], card = null, preview = null, story = null }) {
     text = text.trim();
     if (!text && !att.length && !card) return null;
-    return this.act({ op: 'msg', id: uuid(), ts: Date.now(), text, reply, att, card, preview });
+    return this.act({ op: 'msg', id: uuid(), ts: Date.now(), text, reply, att, card, preview, story });
   }
   edit(id, text) { const m = this.msgs.get(id); if (m && m.from === this.me && text.trim()) this.act({ op: 'edit', id, text: text.trim(), ts: Date.now() }); }
   remove(id) { const m = this.msgs.get(id); if (m && m.from === this.me) this.act({ op: 'del', id }); }

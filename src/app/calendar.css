@@ -1,0 +1,59 @@
+/* ===== Calendar ===== */
+.cal { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); }
+.cal button { cursor: pointer; }
+.cal-head { display: flex; align-items: center; gap: 14px; padding: 12px 22px; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+.cal-head h1 { margin: 0; font-size: 20px; min-width: 190px; }
+.cal-nav { display: flex; align-items: center; gap: 4px; } .cal-nav[hidden] { display: none; }
+.cal svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cal .ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cal-body { flex: 1; min-height: 0; display: flex; }
+.cal-main { flex: 1; min-width: 0; overflow: auto; padding: 14px 18px 24px; }
+.cal-day { flex: 0 0 318px; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 18px; }
+.cal.is-timeline .cal-day { display: none; }
+.cal-grid { display: flex; flex-direction: column; min-height: 100%; }
+.cal-dow { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding-bottom: 6px; }
+.cal-dow div { text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); }
+.cal-cells { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(86px, 1fr)); gap: 4px; }
+.cd { display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-align: left; padding: 6px 7px; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; color: var(--ink); min-width: 0; overflow: hidden; }
+.cd:hover { background: var(--panel-2); }
+.cd.other { opacity: .5; }
+.cd.today .cd-num { background: var(--accent); color: var(--accent-ink); }
+.cd.sel { box-shadow: 0 0 0 2px var(--accent); }
+.cd-top { display: flex; align-items: center; gap: 5px; }
+.cd-num { min-width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; font-size: 13px; font-weight: 600; padding: 0 4px; }
+.cd-daily { width: 9px; height: 11px; background: var(--honey); border-radius: 2px 2px 1px 1px; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); }
+.cd-rem { margin-left: auto; background: var(--pink); color: #fff; border-radius: 9px; font-size: 10.5px; font-weight: 700; padding: 0 6px; line-height: 16px; }
+.cd-n { font-size: 11.5px; line-height: 1.3; background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 5px; padding: 1px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cd-n.pin { background: color-mix(in srgb, var(--honey) 32%, transparent); }
+.cd-more { font-size: 11px; color: var(--muted); padding-left: 4px; }
+.cal-day h2 { margin: 0; font-size: 22px; } .cal-sub { color: var(--muted); margin: 2px 0 12px; }
+.cal-day section { margin-top: 20px; }
+.cal-day h3 { margin: 0 0 8px; font-size: 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cal-day h4 { margin: 12px 0 4px; font-size: 12px; color: var(--danger); text-transform: uppercase; letter-spacing: .04em; }
+.btn.sm { padding: 3px 9px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; } .btn.sm svg { width: 13px; height: 13px; }
+.cd-task { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 6px 4px; border-radius: 8px; }
+.cd-task:hover { background: var(--panel-2); }
+.cd-task input { grid-row: span 2; accent-color: var(--accent); width: 16px; height: 16px; margin-top: 2px; }
+.cd-task .tt { font-size: 14px; } .cd-task.done .tt { text-decoration: line-through; color: var(--muted); }
+.cd-task small { color: var(--muted); font-size: 11.5px; } .cd-task small a { color: var(--accent); text-decoration: none; }
+.cd-add { display: grid; grid-template-columns: 1fr 92px auto; gap: 6px; margin-top: 8px; }
+.cd-add input { padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-size: 13px; min-width: 0; }
+.cal .hint { color: var(--muted); font-size: 12px; line-height: 1.45; margin: 8px 0 0; }
+.cd-note { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: transparent; padding: 7px 6px; border-radius: 8px; color: var(--ink); font-size: 14px; }
+.cd-note:hover { background: var(--panel-2); } .cd-note small { margin-left: auto; color: var(--honey); font-weight: 600; }
+.tl { max-width: 780px; margin: 0 auto; }
+.tl-filters { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 8px; }
+.tl-filters input, .tl-filters select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; }
+.tl-filters input { flex: 1; min-width: 160px; } .tl-filters label { display: grid; gap: 3px; font-size: 11.5px; color: var(--muted); }
+.tl-g { margin: 20px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.tl-row { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 11px 6px; color: var(--ink); }
+.tl-row:hover { background: var(--panel-2); border-radius: 8px; }
+.tl-row .pcol { margin-top: 6px; flex: none; } .pcol.none { background: var(--line); }
+.tl-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tl-t b { font-size: 15px; } .tl-s { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-tags { display: flex; gap: 6px; } .tl-tags em { font-style: normal; color: var(--accent); font-size: 12px; }
+.tl-w { color: var(--muted); white-space: nowrap; margin-top: 3px; } small.pin { color: var(--honey); font-weight: 600; }
+.cm-props { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); cursor: pointer; font-size: 12.5px; }
+.cm-props .pl { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-size: 10.5px; margin-right: 4px; }
+.cm-props .pp { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; } .cm-props .pp b { color: var(--muted); font-weight: 600; margin-right: 6px; }
+@media (max-width: 1050px) { .cal-day { flex-basis: 260px; } }
