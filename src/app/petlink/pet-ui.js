@@ -170,7 +170,7 @@ export function mountPetLink(host, { preview, bridge, openItem }) {
   drawAll();
   const offs = [
     sync.on((k) => { if (['config', 'presence', 'status'].includes(k)) { drawWardrobe(); drawPartner(); drawInbox(); } }),
-    sync.pet.on(() => { drawWardrobe(); drawInbox(); const po = sync.pet.partnerOutfit(); if (partnerSprite && po) partnerSprite.setOutfit(cleanOutfit(po.outfit)); }),
+    sync.pet.on(() => { drawWardrobe(); drawInbox(); const po = sync.pet.partnerOutfit(); if (partnerSprite && po) { if (po.pack !== partnerPackId) drawPartnerSprite(); else partnerSprite.setOutfit(cleanOutfit(po.outfit)); } }),
     bridge.on((k) => { if (k === 'perms' || k === 'partner') drawPartner(); else if (k === 'inbox') drawInbox(); }),
   ];
   return { destroy() { offs.forEach((o) => o()); }, refresh: drawAll };

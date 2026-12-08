@@ -1,4 +1,4 @@
-import { getCurrentWindow, availableMonitors, primaryMonitor } from '@tauri-apps/api/window';
+import { getCurrentWindow, availableMonitors, primaryMonitor, cursorPosition } from '@tauri-apps/api/window';
 import { PhysicalPosition } from '@tauri-apps/api/dpi';
 import { emit, listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
@@ -76,12 +76,18 @@ async function savePosition() {
 async function restorePosition() {
   const list = await monitors();
   let saved = null; try { saved = JSON.parse(localStorage.getItem('burrow.petpos') || 'null'); } catch {}
-  const mon = (saved && list.find((m) => m.name === saved.monitor)) || (await primaryMonitor()) || list[0];
+  const savedMon = saved && list.find((m) => m.name === saved.monitor);
+  const mon = savedMon || (await primaryMonitor()) || list[0];
   let x = 100, y = 100;
   if (mon) {
     const a = areaOf(mon);
-    if (saved && list.find((m) => m.name === saved.monitor)) { x = mon.position.x + saved.dx; y = mon.position.y + saved.dy; }
-    else { x = a.x + a.w - winSize.w - 24 * sf; y = a.y + a.h - winSize.h + 20 * sf; }
+    if (savedMon && Number.isFinite(saved.dx) && Number.isFinite(saved.dy)) {
+      x = mon.position.x + saved.dx;
+      y = mon.position.y + saved.dy;
+    } else {
+      x = a.x + a.w - winSize.w - 24 * sf;
+      y = a.y + a.h - winSize.h + 20 * sf;
+    }
     ({ x, y } = clampToArea(x, y, a));
   }
   await movePet(x, y);
@@ -194,7 +200,7 @@ async function startWander(range, speed) {
 async function comeToCursor() {
   clearTimers(); const token = walkToken; hideBubble();
   try {
-    const c = await win.cursorPosition();
+    const c = await cursorPosition();
     const mon = await monitorAt(c.x, c.y);
     const a = mon ? areaOf(mon) : { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
     const t = comeTarget(c, winSize, sf, a);
@@ -296,7 +302,7 @@ async function setIgnore(v) { if (v !== ignoring) { ignoring = v; try { await wi
 setInterval(async () => {
   try {
     if (dragging || menuOpen || press) return setIgnore(false);
-    const c = await win.cursorPosition();
+    const c = await cursorPosition();
     await setIgnore(!inBoxes((c.x - pos.x) / sf, (c.y - pos.y) / sf, 6));
   } catch { await setIgnore(false); }
 }, 60);
@@ -356,15 +362,24 @@ listen('main-visibility', (e) => {
 listen('request-pet-center', () => emitCenter(true));
 
 // ---------------------------------------------------------------- start
+new ResizeObserver(() => {
+  if (sprite.pack && sprite.state) sprite.render(sprite.state, true);
+}).observe(stageEl);
+
 (async function init() {
   try {
-    sf = await win.scaleFactor();
+    sf = (await win.scaleFactor()) || 1;
     const sz = await win.outerSize();
-    winSize = { w: sz.width, h: sz.height };
+    winSize = {
+      w: sz.width > 0 ? sz.width : Math.round(320 * sf),
+      h: sz.height > 0 ? sz.height : Math.round(340 * sf),
+    };
     await applySettings(settings, true);
     await restorePosition();
-    sprite.render('idle', true);
     await win.show();
+    if (settings.alwaysOnTop) { try { await win.setAlwaysOnTop(true); } catch {} }
+    await frame();
+    sprite.render('idle', true);
     hold('wave', 2200);
     emitCenter(true);
     emit('request-partner-state', {});

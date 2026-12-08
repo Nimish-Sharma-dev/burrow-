@@ -39,7 +39,8 @@ export class PetSprite {
     const s = this.size / this.pack.referenceHeight;
     const w = def.w * s, h = def.h * s;
     const rect = this.root.getBoundingClientRect();
-    const sw = rect.width || this.root.clientWidth, sh = rect.height || this.root.clientHeight;
+    const sw = rect.width || this.root.clientWidth || window.innerWidth || 320;
+    const sh = rect.height || this.root.clientHeight || window.innerHeight || 340;
     const fx = sw * this.footX, fy = sh * this.footY;
     const left = fx - def.feet[0] * s, top = fy - def.feet[1] * s;
 
