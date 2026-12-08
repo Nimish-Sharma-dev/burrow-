@@ -5,8 +5,9 @@
 .pet-mover.flip { transform: scaleX(-1); }
 .pet-body { position: absolute; }
 .pet-body.swap { animation: swap-in .16s ease-out; }
-.pet-img, .pet-fx { position: absolute; left: 0; top: 0; pointer-events: none; -webkit-user-drag: none; image-rendering: auto; }
+.pet-img, .pet-fx, .pet-cos { position: absolute; left: 0; top: 0; pointer-events: none; -webkit-user-drag: none; image-rendering: auto; }
 .pet-fx { position: absolute; }
+.pet-cos { position: absolute; pointer-events: none; -webkit-user-drag: none; }
 
 @keyframes swap-in { from { transform: scale(.93, 1.06); } to { transform: scale(1); } }
 

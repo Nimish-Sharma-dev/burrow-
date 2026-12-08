@@ -90,6 +90,10 @@ Messages, reactions, pins and read markers travel through the same ordered log a
 
 Posts, comments, likes and stories use the same ordered log as chat, and their photos are stored in `DATA_DIR/blobs` like chat attachments. Stories disappear for your partner after 24 hours in the app, but they stay in the log so their author keeps an archive.
 
+## Connected pet
+
+Outfits, gifts and nudges are stored in the same ordered log as chat. Live commands (wave, sleep, come closer, "I am offline") are relayed to your partner and never stored, so a command sent while they are away is simply lost.
+
 ## Updating the server
 
 Stop it, run `cargo build --release` in the `server` folder, and start it again. Your database and attachments in `DATA_DIR` are kept. Update the server before (or together with) the apps, since older servers do not know about chat.

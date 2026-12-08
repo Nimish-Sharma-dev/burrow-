@@ -57,6 +57,8 @@ function normalise(m, resolve) {
       w: num(w, 0), h: num(h, 0),
       feet: Array.isArray(s.feet) ? s.feet : [w / 2, h],
       motion: s.motion || null,
+      anchors: s.anchors && typeof s.anchors === 'object' ? s.anchors : null,
+      hide: Array.isArray(s.hide) ? s.hide : [],
       facing: s.facing || 'right',
       // Sprite strip support: frames laid out left-to-right in one image.
       frames: num(s.frames, 1), fps: num(s.fps, 8),

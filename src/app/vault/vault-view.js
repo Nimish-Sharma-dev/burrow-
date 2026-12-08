@@ -318,7 +318,7 @@ export function createVault(opts = {}) {
     });
   }
 
-  function jumpTo(p, { heading, at }) {
+  function jumpTo(p, { heading, at, len }) {
     const view = p.view; const doc = view.state.doc;
     let pos = at;
     if (heading) {
@@ -328,7 +328,8 @@ export function createVault(opts = {}) {
     }
     if (pos === undefined) return;
     pos = clampN(pos, 0, doc.length);
-    view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 60 }) });
+    const end = len ? clampN(pos + len, pos, doc.length) : pos;   // a nudge selects the paragraph it points at
+    view.dispatch({ selection: { anchor: pos, head: end }, effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 60 }) });
   }
 
   function focusEditor(p) { p.view?.focus(); }
@@ -753,6 +754,19 @@ export function createVault(opts = {}) {
         if (!hasNote()) return;
         const k = await askText({ title: 'Pin to a date', value: dateKey(new Date()), confirmLabel: 'Pin', note: 'Use YYYY-MM-DD. The note then shows on that day of the calendar.' });
         if (k && /^\d{4}-\d{2}-\d{2}$/.test(k)) await pinNoteToDate(activePane.active.path, k); else if (k) toast('Please use the form YYYY-MM-DD', 'err');
+      } },
+      { name: 'Nudge my partner about this paragraph\u2026', run: async () => {
+        if (!hasNote() || !view()) return;
+        if (!sync.enabled || !sync.partner) { toast('Connect to your partner first', 'err'); return; }
+        const doc = view().state.doc, head = view().state.selection.main.head;
+        let a = doc.lineAt(head).number, b = a;
+        while (a > 1 && doc.line(a - 1).text.trim()) a--;
+        while (b < doc.lines && doc.line(b + 1).text.trim()) b++;
+        const from = doc.line(a).from, to = doc.line(b).to;
+        const msg = await askText({ title: `Nudge ${sync.partner.name}`, value: 'Take a look at this', confirmLabel: 'Send nudge', note: 'Their pet will point at this paragraph, and clicking it opens the note right here.' });
+        if (!msg) return;
+        sync.pet.sendNudge({ kind: 'note', text: msg, ref: { type: 'note', path: activePane.active.path, at: from, len: Math.min(to - from, 600), snippet: doc.sliceString(from, Math.min(to, from + 120)) } });
+        toast('Nudge sent');
       } },
       { name: 'Remove the pinned date from this note', run: () => { if (hasNote()) pinNoteToDate(activePane.active.path, ''); } },
       { name: 'Open quick switcher', hint: 'Ctrl+O', run: quickSwitcher },

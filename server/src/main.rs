@@ -463,8 +463,8 @@ fn handle_msg(app: &App, user: &User, conn: u64, tx: &mpsc::UnboundedSender<Stri
             }
             app.broadcast_presence(space);
         }
-        "chat" | "feed" => {
-            // Chat and feed operations (message, post, comment, like, story, ...) share the ordered event log.
+        "chat" | "feed" | "petop" => {
+            // Chat, feed and pet operations (message, post, outfit, gift, nudge, ...) share the ordered event log.
             let ekind = t.to_string();
             // The client gives every operation a unique "oid", so a resend after a lost ack is not stored twice.
             let op = &v["op"];
@@ -488,6 +488,12 @@ fn handle_msg(app: &App, user: &User, conn: u64, tx: &mpsc::UnboundedSender<Stri
             let seq = app.insert_event(space, &ekind, &ekind, &extra, raw.as_bytes(), &user.id);
             ack(seq);
             app.broadcast(space, Some(conn), &event_json(seq, &ekind, &ekind, &extra, raw.as_bytes(), &user.id).to_string());
+        }
+        "petcmd" => {
+            // Live pet commands (wave, sleep, ...) are relayed to the other person and never stored.
+            let cmd = v["cmd"].clone();
+            if cmd.is_null() || cmd.to_string().len() > 2048 { return; }
+            app.broadcast(space, Some(conn), &json!({ "t": "petcmd", "from": user.id, "cmd": cmd }).to_string());
         }
         "typing" => {
             let on = v["on"].as_bool().unwrap_or(false);

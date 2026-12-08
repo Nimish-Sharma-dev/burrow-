@@ -12,6 +12,9 @@ import { createCalendar } from './calendar/calendar-view.js';
 import { createFeed } from './feed/feed-view.js';
 import { startReminders } from './calendar/reminders.js';
 import { toast } from './vault/dialogs.js';
+import { startPetBridge } from './petlink/bridge.js';
+import { mountPetLink } from './petlink/pet-ui.js';
+import { cleanOutfit } from '../shared/cosmetics.js';
 import { openGlobalSearch } from './search.js';
 import { sync } from './sync/index.js';
 
@@ -22,7 +25,17 @@ const calendarView = createCalendar({ onOpenNote: (p) => openNote(p) });
 const feedView = createFeed({ onSearch: (q) => openSearch(q), onOpenUrl: (u) => invoke('open_url', { url: u }).catch(() => {}) });
 feedView.el.addEventListener('connect', () => go('connect'));
 
-function openNote(path, at) { go('vault'); vault.openPath(path, at !== undefined ? { at } : {}); }
+function openNote(path, at, len) { go('vault'); vault.openPath(path, at !== undefined ? { at, len } : {}); }
+
+// Where a nudge, gift or reminder takes you when you click the pet.
+function navigateItem(it) {
+  if (it.type === 'reminder') { go('calendar'); calendarView.openDate(it.date); }
+  else if (it.type === 'gift') go('pet');
+  else if (it.ref?.type === 'chat') openChatMessage(it.ref.id);
+  else if (it.ref?.type === 'note') { if (vault && it.ref.path) openNote(it.ref.path, it.ref.at, it.ref.len); }
+  else go('pet');
+}
+const bridge = startPetBridge({ navigate: navigateItem });
 function openChatMessage(id) { go('chat'); setTimeout(() => chatView.jumpTo(id), 60); }
 
 const win = getCurrentWindow();
@@ -187,7 +200,7 @@ function buildRibbon() {
     b.dataset.label = s.label;
     b.setAttribute('aria-label', s.label);
     if (s.id === current) b.setAttribute('aria-current', 'page');
-    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[s.id]}</svg>${s.id === 'chat' || s.id === 'feed' ? '<span class="badge" hidden></span>' : ''}`;
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[s.id]}</svg>${s.id === 'chat' || s.id === 'feed' || s.id === 'pet' ? '<span class="badge" hidden></span>' : ''}`;
     b.addEventListener('click', () => go(s.id));
     ribbon.appendChild(b);
   }
@@ -202,8 +215,12 @@ function updateBadge() {
   };
   set('Chat', sync.enabled && current !== 'chat' ? sync.chat.unread() : 0);
   set('Feed', sync.enabled && current !== 'feed' ? sync.feed.unseenCount() : 0);
+  set('Pet', sync.enabled && current !== 'pet' ? sync.pet.unreadNudges() + sync.pet.pendingGifts().length : 0);
 }
 sync.feed.on(() => updateBadge());
+sync.pet.on(() => updateBadge());
+// Publish your outfit so your partner sees it, once connected.
+sync.on((k) => { if (k === 'synced') sync.pet.setOutfit(loadSettings().outfit, loadSettings().petPack); });
 sync.chat.on((kind, d) => {
   updateBadge();
   if (kind === 'incoming' && d.msg.att.some((a) => a.kind === 'voice')) emit('pet-command', { state: 'listening', ms: 6000, remote: true });
@@ -226,15 +243,13 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---- reminders: a checklist item with an @date in any note nudges the pet when it is due
-let lastReminder = null;
 function fireReminders(list) {
-  lastReminder = { date: list[0].date };
-  emit('pet-command', { state: 'nudge', sticky: true });
+  bridge.deliverLocal({ type: 'reminder', date: list[0].date, text: list[0].text + (list.length > 1 ? ` (+${list.length - 1} more)` : '') });
   if (visible) toast(`Reminder: ${list[0].text}${list.length > 1 ? ` (and ${list.length - 1} more)` : ''}`);
 }
-listen('nudge-clicked', () => { if (lastReminder) { go('calendar'); calendarView.openDate(lastReminder.date); lastReminder = null; } });
 
 let previewSprite = null;
+let petLinkUi = null;
 function go(id) {
   if (current === 'chat' && id !== 'chat') chatView.onHide();
   current = id;
@@ -294,8 +309,6 @@ function renderPetPage() {
             <label class="switch"><input type="checkbox" id="ontop"><i></i></label></div>
           <div class="row"><div><div class="t">Reduce motion</div><div class="d">No wandering and no window animation. The pet stays in place.</div></div>
             <label class="switch"><input type="checkbox" id="reduce"><i></i></label></div>
-          <div class="row"><div><div class="t">Let my partner control my pet</div><div class="d">Applies once you are connected (part 6). Do not disturb will always win.</div></div>
-            <label class="switch"><input type="checkbox" id="remote"><i></i></label></div>
         </section>
         <section class="card">
           <h3>Choose a pet</h3>
@@ -307,11 +320,7 @@ function renderPetPage() {
           </div>
           <p class="coverage" id="coverage"></p>
         </section>
-        <section class="card">
-          <h3>Wardrobe</h3>
-          <p class="hint">Hats, glasses and scarves arrive in part 6.</p>
-          <div class="wardrobe" aria-hidden="true"><div class="slot">Hat</div><div class="slot">Glasses</div><div class="slot">Scarf</div><div class="slot">Item</div></div>
-        </section>
+        <div id="pl-host"></div>
       </div>
     </div>`;
   wirePetPage();
@@ -329,7 +338,7 @@ function wirePetPage() {
   async function mountPack() {
     try {
       const pack = await loadPack(settings.petPack);
-      sp.setPack(pack); sp.render('idle', true);
+      sp.setPack(pack); sp.setOutfit(cleanOutfit(settings.outfit)); sp.render('idle', true);
       chips.innerHTML = '';
       for (const st of STATES) {
         const b = document.createElement('button');
@@ -370,7 +379,6 @@ function wirePetPage() {
   document.getElementById('size').addEventListener('input', (e) => saveSettings({ petSize: Number(e.target.value) }));
   document.getElementById('ontop').addEventListener('change', (e) => saveSettings({ alwaysOnTop: e.target.checked }));
   document.getElementById('reduce').addEventListener('change', (e) => saveSettings({ reduceMotion: e.target.checked }));
-  document.getElementById('remote').addEventListener('change', (e) => saveSettings({ remoteControl: e.target.checked }));
   document.getElementById('open-folder').addEventListener('click', () => invoke('open_pets_folder').catch((e) => alert(e)));
   document.getElementById('reload').addEventListener('click', refreshPacks);
 
@@ -396,15 +404,17 @@ function wirePetPage() {
     document.getElementById('size').value = settings.petSize;
     document.getElementById('ontop').checked = settings.alwaysOnTop;
     document.getElementById('reduce').checked = settings.reduceMotion;
-    document.getElementById('remote').checked = settings.remoteControl;
     document.body.classList.toggle('reduce-motion', settings.reduceMotion);
   }
 
   syncUI();
   refreshPacks();
   mountPack();
+  petLinkUi?.destroy?.();
+  petLinkUi = mountPetLink(document.getElementById('pl-host'), { preview: sp, bridge, openItem: navigateItem });
   wirePetPage.sync = async (prev) => {
     syncUI();
+    previewSprite?.setOutfit(cleanOutfit(settings.outfit));
     if (prev.petPack !== settings.petPack) { await refreshPacks(); await mountPack(); }
   };
 }

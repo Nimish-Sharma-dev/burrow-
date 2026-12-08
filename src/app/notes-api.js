@@ -55,12 +55,16 @@ export function withoutProperty(text, key) {
 export const pinNoteToDate = (path, key) => editNoteText(path, (t) => (key ? withProperty(t, 'date', key) : withoutProperty(t, 'date')));
 
 /** Flip a checklist item. `index` is the character offset of the line start (from the note index). */
-export function toggleTaskAt(path, index) {
-  return editNoteText(path, (t) => {
+export async function toggleTaskAt(path, index) {
+  let becameDone = false;
+  const changed = await editNoteText(path, (t) => {
     const end = t.indexOf('\n', index); const line = t.slice(index, end < 0 ? t.length : end);
+    becameDone = !/\[[xX]\]/.test(line);
     const next = /\[[xX]\]/.test(line) ? line.replace(/\[[xX]\]/, '[ ]') : line.replace('[ ]', '[x]');
     return t.slice(0, index) + next + (end < 0 ? '' : t.slice(end));
   });
+  if (changed && becameDone && sync.enabled) sync.sendPetCmd({ kind: 'event', event: 'task-done' });   // your partner's pet cheers
+  return changed;
 }
 
 export const REMINDERS_NOTE = 'Reminders.md';

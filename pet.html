@@ -8,6 +8,7 @@
   </head>
   <body>
     <div id="stage"></div>
+    <div id="bubble" hidden role="status"></div>
     <div id="menu" hidden role="menu" aria-label="Pet menu">
       <button data-act="open" role="menuitem">Open Burrow</button>
       <button data-act="nap" role="menuitem">Take a nap</button>
@@ -18,6 +19,9 @@
       <button data-act="activity" data-value="lively" role="menuitemradio"><span class="tick"></span>Lively</button>
       <hr />
       <button data-act="ontop" role="menuitemcheckbox"><span class="tick"></span>Keep on top</button>
+      <hr />
+      <button data-act="dnd1h" role="menuitemcheckbox"><span class="tick"></span>Do not disturb for 1 hour</button>
+      <button data-act="dnd" role="menuitemcheckbox"><span class="tick"></span>Do not disturb until I turn it off</button>
       <hr />
       <button data-act="quit" role="menuitem" class="danger">Quit Burrow</button>
     </div>
