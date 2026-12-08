@@ -296,6 +296,7 @@ export function createChat({ onOpenNote, onOpenConnect }) {
     if (m.text) items.push({ label: 'Copy text', action: () => navigator.clipboard?.writeText(m.text).then(() => toast('Copied')) });
     items.push({ label: m.pinned ? 'Unpin' : 'Pin', action: () => chat.pin(m.id, !m.pinned) });
     items.push({ label: 'Save to a note\u2026', action: () => saveToNote(m) });
+    if (sync.partner) items.push({ label: `Nudge ${sync.partner.name} about this`, action: () => { sync.pet.sendNudge({ kind: 'message', text: snippetOf(m), ref: { type: 'chat', id: m.id } }); toast(`Nudge sent to ${sync.partner.name}`); } });
     if (mine && m.text && !m.att.length) items.push({ label: 'Edit', action: () => startEdit(m.id) });
     if (mine) items.push('-', { label: 'Delete', danger: true, action: async () => { if (await confirmBox({ title: 'Delete this message?', message: 'It will be removed for both of you.', confirmLabel: 'Delete', danger: true })) chat.remove(m.id); } });
     contextMenu(x, y, items);

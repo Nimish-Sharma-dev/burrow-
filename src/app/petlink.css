@@ -1,0 +1,31 @@
+/* ===== Pet link: wardrobe, partner pet, nudges ===== */
+.dndctl { display: flex; align-items: center; gap: 10px; flex: none; }
+.btn.sm { padding: 4px 10px; font-size: 12.5px; }
+.wd-tabs { display: flex; flex-wrap: wrap; margin: 8px 0 12px; } .wd-tabs button { flex: 1; padding: 6px 10px; font-size: 13px; }
+.wd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.wd-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px 7px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); font-size: 12.5px; cursor: pointer; position: relative; }
+.wd-item:hover:not(:disabled) { background: var(--panel-2); }
+.wd-item.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
+.wd-item img { width: 54px; height: 54px; object-fit: contain; }
+.wd-item .sw { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--line); }
+.wd-item .none { width: 54px; height: 54px; display: grid; place-items: center; font-size: 20px; color: var(--muted); }
+.wd-item.locked { opacity: .55; cursor: not-allowed; } .wd-item small { color: var(--muted); font-size: 11px; }
+.wd-gift { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; margin: 6px 0 10px; border-radius: 12px; background: color-mix(in srgb, var(--honey) 22%, var(--panel)); border: 1px solid var(--honey); }
+.wd-gift .gi { font-size: 24px; } .wd-gift > div:nth-child(2) { flex: 1; min-width: 160px; } .wd-gift .gb { display: flex; gap: 6px; flex-wrap: wrap; }
+.wd-h { margin: 16px 0 8px; font-size: 14px; }
+.wd-gifts { display: flex; gap: 8px; flex-wrap: wrap; }
+.wd-gbtn { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 12.5px; cursor: pointer; }
+.wd-gbtn:hover { background: var(--panel-2); } .wd-gbtn img { width: 26px; height: 26px; object-fit: contain; } .wd-gbtn .sw { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line); }
+.pp { display: grid; grid-template-columns: 170px 1fr; gap: 14px; align-items: center; margin-bottom: 12px; }
+.pp-box { height: 190px; border-radius: 12px; background: linear-gradient(var(--panel-2), var(--panel)); border: 1px solid var(--line); position: relative; overflow: hidden; }
+.pp-box .pet-stage { position: absolute; inset: 0; }
+.pp-status { font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; }
+.pp-btns { display: flex; gap: 6px; flex-wrap: wrap; } .pp-btns .btn:disabled { opacity: .45; cursor: not-allowed; }
+.pp-nudge { display: flex; gap: 8px; } .pp-nudge input { flex: 1; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); font: inherit; font-size: 13.5px; min-width: 0; }
+.nu-list { display: grid; gap: 2px; }
+.nu-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 8px; border-radius: 9px; color: var(--ink); cursor: pointer; }
+.nu-row:hover { background: var(--panel-2); } .nu-row.new { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.nu-t { flex: 1; min-width: 0; display: flex; flex-direction: column; } .nu-t span { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nu-t small { display: inline; color: var(--muted); }
+.nu-row > small { color: var(--muted); white-space: nowrap; }
+.pl-badge { background: var(--pink); color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 8px; margin-left: 6px; font-weight: 600; }
+@media (max-width: 760px) { .pp { grid-template-columns: 1fr; } }

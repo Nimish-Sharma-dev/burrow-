@@ -8,6 +8,7 @@ import { isMd, noteName, dirOf, baseName, SEED_NOTES } from '../vault/store.js';
 import * as idb from './idb.js';
 import { ChatStore } from '../chat/store.js';
 import { FeedStore } from '../feed/store.js';
+import { PetStore } from '../petlink/store.js';
 
 const cfgKey = (root) => 'burrow.sync.' + root;
 export const loadConfig = (root) => { try { return JSON.parse(localStorage.getItem(cfgKey(root)) || 'null'); } catch { return null; } };
@@ -61,6 +62,8 @@ export class SyncEngine {
     this.gen = 0;
     this.chat = new ChatStore(this);
     this.feed = new FeedStore(this, this.chat);
+    this.pet = new PetStore(this);
+    this.lastPartnerWrite = 0;
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -90,6 +93,8 @@ export class SyncEngine {
     if (chatSeq < this.meta.lastSeq) this.meta.lastSeq = chatSeq;
     const feedSeq = await this.feed.load();
     if (feedSeq < this.meta.lastSeq) this.meta.lastSeq = feedSeq;
+    const petSeq = await this.pet.load();
+    if (petSeq < this.meta.lastSeq) this.meta.lastSeq = petSeq;
     this.store.hooks = {
       created: (p, t) => this.fileCreated(p, t),
       renamed: (f, t, d) => this.fileRenamed(f, t, d),
@@ -111,7 +116,7 @@ export class SyncEngine {
     clearTimeout(this.retryTimer); clearInterval(this.pingTimer); clearTimeout(this.metaTimer);
     if (this.ws) { this.ws.onclose = null; try { this.ws.close(); } catch {} this.ws = null; }
     for (const d of this.docs.values()) { clearTimeout(d.persistTimer); clearTimeout(d.mirrorTimer); d.awareness.destroy(); d.ydoc.destroy(); }
-    this.docs.clear(); this.outstanding.clear(); this.remoteAware.clear(); this.chat.reset(); this.feed.reset();
+    this.docs.clear(); this.outstanding.clear(); this.remoteAware.clear(); this.chat.reset(); this.feed.reset(); this.pet.reset();
     this.caughtUp = false; this.members = [];
     if (this.store.hooks) this.store.hooks = null;
     this.queue = Promise.resolve();
@@ -152,7 +157,7 @@ export class SyncEngine {
       if (gen !== this.gen) return;
       clearInterval(this.pingTimer);
       this.caughtUp = false; this.ws = null;
-      this.outstanding.clear(); this.chat.inflight.clear(); this.feed.inflight.clear();
+      this.outstanding.clear(); this.chat.inflight.clear(); this.feed.inflight.clear(); this.pet.inflight.clear();
       this.setStatus('offline');
       this.scheduleRetry(opened);
     };
@@ -185,6 +190,7 @@ export class SyncEngine {
       case 'caught_up': this.enqueue(() => this.afterCatchUp(m.seq)); break;
       case 'ack': this.onAck(m.id, m.seq); break;
       case 'typing': this.chat.onTyping(m.from, m.on); break;
+      case 'petcmd': this.emit('petcmd', { from: m.from, cmd: m.cmd }); break;
       case 'presence': this.members = m.members; this.emit('presence'); break;
       case 'aware': this.onAware(m); break;
       case 'aware_gone': this.dropRemoteAware(m.from); break;
@@ -200,6 +206,7 @@ export class SyncEngine {
     this.outstanding.delete(id);
     if (info.chat) this.chat.onAck(info.chat, seq);
     if (info.feed) this.feed.onAck(info.feed, seq);
+    if (info.pet) this.pet.onAck(info.pet);
     if (info.op) { this.meta.ops = this.meta.ops.filter((o) => o.opId !== info.op); }
     if (info.doc) {
       const still = [...this.outstanding.values()].some((x) => x.doc === info.doc);
@@ -211,7 +218,7 @@ export class SyncEngine {
   // ------------------------------------------------------------ meta persistence
   saveMetaSoon() {
     clearTimeout(this.metaTimer);
-    this.metaTimer = setTimeout(() => { if (this.cfg && this.meta) { this.chat.persist(); this.feed.persist(); idb.set(this.k('meta'), this.meta).catch(() => {}); } }, 400);
+    this.metaTimer = setTimeout(() => { if (this.cfg && this.meta) { this.chat.persist(); this.feed.persist(); this.pet.persist(); idb.set(this.k('meta'), this.meta).catch(() => {}); } }, 400);
   }
   markKnown(path) { if (!this.meta.known.includes(path)) { this.meta.known.push(path); this.saveMetaSoon(); } }
   markDirty(path) { if (!this.meta.dirty.includes(path)) { this.meta.dirty.push(path); this.saveMetaSoon(); } }
@@ -242,7 +249,7 @@ export class SyncEngine {
     if (origin === 'load') return;
     d.updatesSinceCompact++;
     this.schedulePersist(d);
-    if (origin === 'remote') { d.touchedRemote = true; if (!d.fresh) this.scheduleMirror(d); return; }
+    if (origin === 'remote') { d.touchedRemote = true; if (!d.fresh) this.scheduleMirror(d); if (this.caughtUp) this.notePartnerWrite(); return; }
     this.markKnown(d.path); this.markDirty(d.path);
     if (this.caughtUp) this.sendTracked({ t: 'doc', path: d.path, data: toB64(u) }, { doc: d.path });
     else this.needsFull.add(d.path);
@@ -335,6 +342,7 @@ export class SyncEngine {
       case 'blob': await this.applyBlob(ev.path, ev.extra); break;
       case 'chat': this.chat.applyEvent(ev, this.caughtUp); break;
       case 'feed': this.feed.applyEvent(ev, this.caughtUp); break;
+      case 'petop': this.pet.applyEvent(ev, this.caughtUp); break;
       default: break;
     }
     if (ev.seq > this.meta.lastSeq) { this.meta.lastSeq = ev.seq; this.saveMetaSoon(); }
@@ -436,7 +444,7 @@ export class SyncEngine {
     this.needsFull.clear();
     await this.flushOps();
     await this.uploadMissingBlobs();
-    this.chat.flush(); this.chat.sendPendingRead(); this.feed.flush();
+    this.chat.flush(); this.chat.sendPendingRead(); this.feed.flush(); this.pet.flush();
     for (const d of this.docs.values()) if (d.watching) { this.raw({ t: 'watch', path: d.path }); this.sendAwareness(d, [d.ydoc.clientID]); }
     if (this.curPath) this.raw({ t: 'presence', path: this.curPath });
     this.saveMetaSoon();
@@ -523,6 +531,13 @@ export class SyncEngine {
     const d = await this.getDoc(path);
     if (!d.seeded && d.ytext.length === 0) await this.seedDoc(path, text); else this.applyDiff(d, text);
     d.lastMirrored = text; this.schedulePersist(d);
+  }
+
+  /** Live pet command for your partner (never stored). */
+  sendPetCmd(cmd) { return this.caughtUp ? this.raw({ t: 'petcmd', cmd }) : false; }
+  notePartnerWrite() {
+    const now = Date.now(); this.lastPartnerWrite = now;
+    if (now - (this._pwEmit || 0) > 1000) { this._pwEmit = now; this.emit('partner-active'); }
   }
 
   // ------------------------------------------------------------ attachments for chat

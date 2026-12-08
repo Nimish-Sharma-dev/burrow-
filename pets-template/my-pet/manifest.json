@@ -17,7 +17,33 @@
         144,
         327
       ],
-      "effects": []
+      "effects": [],
+      "anchors": {
+        "head": {
+          "x": 128,
+          "y": 62,
+          "w": 125,
+          "rot": 0
+        },
+        "eyes": {
+          "x": 134,
+          "y": 110,
+          "w": 150,
+          "rot": -10
+        },
+        "neck": {
+          "x": 130,
+          "y": 178,
+          "w": 135,
+          "rot": 0
+        },
+        "side": {
+          "x": 252,
+          "y": 232,
+          "w": 110,
+          "rot": 0
+        }
+      }
     },
     "wave": {
       "image": "img/p02.png",
@@ -58,7 +84,33 @@
           "delay": 0.7
         }
       ],
-      "motion": "cheer"
+      "motion": "cheer",
+      "anchors": {
+        "head": {
+          "x": 160,
+          "y": 52,
+          "w": 125,
+          "rot": 0
+        },
+        "eyes": {
+          "x": 150,
+          "y": 86,
+          "w": 150,
+          "rot": -4
+        },
+        "neck": {
+          "x": 150,
+          "y": 172,
+          "w": 140,
+          "rot": 0
+        },
+        "side": {
+          "x": 288,
+          "y": 222,
+          "w": 100,
+          "rot": 0
+        }
+      }
     },
     "sleep": {
       "image": "img/p03.png",
@@ -99,7 +151,30 @@
           "delay": 0.7
         }
       ],
-      "motion": "sleep"
+      "motion": "sleep",
+      "anchors": {
+        "head": {
+          "x": 112,
+          "y": 62,
+          "w": 105,
+          "rot": -18
+        },
+        "eyes": {
+          "x": 115,
+          "y": 132,
+          "w": 120,
+          "rot": -30
+        },
+        "neck": {
+          "x": 96,
+          "y": 176,
+          "w": 80,
+          "rot": 0
+        }
+      },
+      "hide": [
+        "held"
+      ]
     },
     "confused": {
       "image": "img/p04.png",
@@ -131,7 +206,33 @@
           "delay": 0.35
         }
       ],
-      "motion": "tilt"
+      "motion": "tilt",
+      "anchors": {
+        "head": {
+          "x": 108,
+          "y": 56,
+          "w": 115,
+          "rot": -10
+        },
+        "eyes": {
+          "x": 132,
+          "y": 112,
+          "w": 140,
+          "rot": -16
+        },
+        "neck": {
+          "x": 126,
+          "y": 186,
+          "w": 130,
+          "rot": 0
+        },
+        "side": {
+          "x": 256,
+          "y": 222,
+          "w": 100,
+          "rot": 0
+        }
+      }
     },
     "listening": {
       "image": "img/p05.png",
@@ -172,7 +273,25 @@
           "delay": 0.7
         }
       ],
-      "motion": "sway"
+      "motion": "sway",
+      "anchors": {
+        "eyes": {
+          "x": 146,
+          "y": 127,
+          "w": 150,
+          "rot": 0
+        },
+        "neck": {
+          "x": 150,
+          "y": 198,
+          "w": 130,
+          "rot": 0
+        }
+      },
+      "hide": [
+        "hat",
+        "held"
+      ]
     },
     "nudge": {
       "image": "img/p06.png",
@@ -204,7 +323,25 @@
           "delay": 0.35
         }
       ],
-      "motion": "peek"
+      "motion": "peek",
+      "anchors": {
+        "head": {
+          "x": 168,
+          "y": 56,
+          "w": 135,
+          "rot": 0
+        },
+        "eyes": {
+          "x": 165,
+          "y": 106,
+          "w": 170,
+          "rot": 0
+        }
+      },
+      "hide": [
+        "neck",
+        "held"
+      ]
     },
     "snack": {
       "image": "img/p07.png",
@@ -227,7 +364,25 @@
           "delay": 0.0
         }
       ],
-      "motion": "chew"
+      "motion": "chew",
+      "anchors": {
+        "head": {
+          "x": 130,
+          "y": 50,
+          "w": 115,
+          "rot": 0
+        },
+        "eyes": {
+          "x": 132,
+          "y": 85,
+          "w": 140,
+          "rot": 0
+        }
+      },
+      "hide": [
+        "neck",
+        "held"
+      ]
     },
     "typing": {
       "image": "img/p08.png",
@@ -240,7 +395,25 @@
         276
       ],
       "effects": [],
-      "motion": "type"
+      "motion": "type",
+      "anchors": {
+        "head": {
+          "x": 150,
+          "y": 58,
+          "w": 110,
+          "rot": 0
+        },
+        "eyes": {
+          "x": 144,
+          "y": 127,
+          "w": 130,
+          "rot": 0
+        }
+      },
+      "hide": [
+        "neck",
+        "held"
+      ]
     },
     "walk": {
       "image": "img/p09.png",
@@ -291,7 +464,33 @@
         }
       ],
       "motion": "run",
-      "facing": "right"
+      "facing": "right",
+      "anchors": {
+        "head": {
+          "x": 132,
+          "y": 56,
+          "w": 115,
+          "rot": 6
+        },
+        "eyes": {
+          "x": 203,
+          "y": 99,
+          "w": 100,
+          "rot": -3
+        },
+        "neck": {
+          "x": 190,
+          "y": 150,
+          "w": 100,
+          "rot": 12
+        },
+        "side": {
+          "x": 288,
+          "y": 222,
+          "w": 90,
+          "rot": 0
+        }
+      }
     },
     "celebrate": {
       "image": "img/p12.png",
@@ -332,7 +531,25 @@
           "delay": 0.7
         }
       ],
-      "motion": "party"
+      "motion": "party",
+      "anchors": {
+        "head": {
+          "x": 130,
+          "y": 56,
+          "w": 115,
+          "rot": 0
+        },
+        "eyes": {
+          "x": 143,
+          "y": 97,
+          "w": 140,
+          "rot": 0
+        }
+      },
+      "hide": [
+        "neck",
+        "held"
+      ]
     }
   }
 }

@@ -10,7 +10,12 @@ export const DEFAULTS = {
   petSize: 170,            // CSS px height of the idle pose
   reduceMotion: false,
   petPack: 'hamster',      // bundled pack id, or a folder name in the pets folder
-  remoteControl: true,     // let your partner trigger animations (used from Part 6)
+  remoteControl: true,     // let your partner trigger animations on your pet
+  remoteMove: false,       // let your partner call your pet over to your cursor, or send it home
+  dnd: false,              // do not disturb: no commands, nudges or gifts reach your pet
+  dndUntil: 0,             // do not disturb until this time (ms), 0 = off
+  presenceMirror: true,    // your pet reflects whether your partner is online or typing
+  outfit: { hat: '', glasses: '', neck: '', held: '', skin: 'classic', mood: true },
 };
 
 export function loadSettings() {

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "node tests/petlogic.test.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

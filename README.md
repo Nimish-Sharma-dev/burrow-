@@ -2,7 +2,7 @@
 
 A shared notes vault, chat, feed and a desktop pet for two people. Built with Tauri 2 (Rust) and plain JavaScript.
 
-**This is Part 5 of 6: the calendar and the feed, on top of chat (Part 4), sharing (Part 3), the vault (Part 2) and the desktop pet (Part 1).**
+**This is Part 6 of 6, the last: the connected pet. Your partner's commands, nudges, presence, and cosmetics with gifts, on top of the calendar and feed (Part 5), chat (Part 4), sharing (Part 3), the vault (Part 2) and the desktop pet (Part 1).**
 
 | Part | Contents | Status |
 |---|---|---|
@@ -10,8 +10,8 @@ A shared notes vault, chat, feed and a desktop pet for two people. Built with Ta
 | 2 | Vault (Obsidian-style notes) | done |
 | 3 | Relay server, pairing, live co-editing | done |
 | 4 | Chat, voice messages, search | done |
-| 5 | Calendar and Feed | this folder |
-| 6 | Pet connection, nudges, cosmetics | |
+| 5 | Calendar and Feed | done |
+| 6 | Pet connection, nudges, cosmetics | this folder |
 
 ## Set up on Windows (one time)
 
@@ -49,6 +49,33 @@ Burrow needs a small server that you can both reach. Build and start it first: *
 Then, in the app: **Connect** (link icon on the left). One of you chooses **Start a shared space** and sends the other an invite code and the server address. The other chooses **Join with a code**.
 
 After that, notes, folders and attachments stay in step. Edit the same note at the same time and you will see each other's cursors. The status bar shows whether your partner is online, and a coloured dot appears on the tab of the note they have open.
+
+## The connected pet
+
+Open **Pet**. Once you are connected, your pet and your partner's pet are linked.
+
+**What your partner can do to your pet** (you decide, in *Connected pet*):
+
+| Setting | Effect |
+|---|---|
+| Do not disturb | Nothing reaches your pet: no commands, nudges or gifts. They wait in your inbox. It always wins over every other setting. Switch it on in the Pet page or by right-clicking the pet, for an hour or until you turn it off |
+| Let my partner make my pet wave, sleep and walk | Short animations: wave, cheer, sleep, walk. On by default |
+| Let my partner call my pet to my cursor | **Come closer** walks your pet to your mouse pointer, **Send home** takes it back to where you put it. Off by default |
+| My pet reflects my partner | Your pet naps when they are offline, waves when they come back, and types while they write in chat or a note. A task they tick makes your pet cheer |
+
+Your partner's buttons are greyed out, with the reason, when you have switched something off.
+
+**Nudges.** Your partner can nudge you from the Pet page, from a chat message's menu (*Nudge about this*), or from a note (command palette: *Nudge my partner about this paragraph*). Your pet pops up with a speech bubble. Click it and Burrow opens on that exact message, or on the note with that paragraph selected. Nudges sent while you were away wait for you.
+
+**Wardrobe.** Hats, glasses, neck items, a held prop and body skins. Try things on in the live preview. Your partner sees your outfit on their *Your partner's pet* card. Extras appear automatically: a night cap while your pet sleeps and a party hat when it celebrates (switch off with *Mood items*).
+
+**Gifts.** *Send a gift* in the wardrobe. Your partner's pet announces it, and they choose *Accept and wear*, *Accept* or *No thanks*.
+
+Making your own pet support outfits: see `docs/PET_PACKS.md` (anchors).
+
+**Update the server again** (`cargo build --release` in `server`): the connected pet needs it.
+
+Run `npm test` for the quick rule checks (consent, do-not-disturb, rate limiting, where the pet walks).
 
 ## Calendar
 
@@ -160,6 +187,10 @@ src/app/sync/                sharing: sync engine, Connect page
 src/app/chat/                chat: store, view, voice recorder
 src/app/calendar/            calendar view, reminders
 src/app/feed/                feed: store, view (posts, stories, profiles)
+src/app/petlink/             connected pet: store, bridge to the pet window, Pet page sections
+src/shared/cosmetics.js      hats, glasses, scarves, props and skins (drawn as SVG)
+src/shared/petlogic.js       the consent and do-not-disturb rules (tested)
+tests/                       unit tests
 src/app/notes-api.js         helpers that edit notes from code (daily notes, reminders, pinned dates)
 src/app/search.js            Ctrl+K search across notes, chat and files
 server/                      the relay server (Rust, separate program)

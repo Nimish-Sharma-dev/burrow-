@@ -59,6 +59,34 @@ Your partner's remote commands (Part 6) use these names, so each of you can use 
 
 `pop` `bob` `zzz` `note` `rise` `twinkle` `streak` `dust`
 
+## Outfit anchors (optional)
+
+For hats, glasses, scarves and props to appear on your pet, give each state an `anchors` block. Each anchor is a point in the image (pixels from the top-left) plus the width the item should have there and a tilt:
+
+```json
+"idle": {
+  "image": "img/idle.png", "size": [289, 332], "feet": [144, 327],
+  "anchors": {
+    "head":  { "x": 128, "y": 62,  "w": 125, "rot": 0 },
+    "eyes":  { "x": 134, "y": 110, "w": 150, "rot": -10 },
+    "neck":  { "x": 130, "y": 178, "w": 135, "rot": 0 },
+    "side":  { "x": 252, "y": 232, "w": 110, "rot": 0 }
+  },
+  "hide": ["held"]
+}
+```
+
+| Anchor | Where it goes |
+|---|---|
+| `head` | Where a hat sits (between the ears, on the top of the head) |
+| `eyes` | The middle of the eyes. `w` is the width of the glasses, `rot` follows the tilt of the face |
+| `neck` | Under the chin, where a scarf or bow tie sits |
+| `side` | The ground or hand beside the pet, where a held prop stands |
+
+`hide` lists slots that make no sense in that pose (for example a hat over headphones, or a scarf behind a laptop). A state without `anchors` simply shows no cosmetics. Skins recolour the whole image, so they work with any pack.
+
+To place anchors, open your image in any editor and read off pixel positions. `tools/mkpack.py` shows how the hamster's were set.
+
 ## Better quality
 
 The default hamster was cut from one low-resolution sheet, so it looks soft when large. A pack with higher-resolution images (512 px tall or more, transparent background) will look sharper. The same manifest works unchanged.

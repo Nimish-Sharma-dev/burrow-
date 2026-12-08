@@ -1,5 +1,7 @@
 // Renders one pet state into an element: pose image + effect layers + shadow,
 // with motion handled by CSS classes (see pet.css).
+import { cosmeticsHtml, SKINS } from './cosmetics.js';
+
 export class PetSprite {
   constructor(root) {
     this.root = root;
@@ -14,12 +16,14 @@ export class PetSprite {
     this.state = null;
     this.size = 170;
     this.flip = false;
+    this.outfit = null;
     this.footX = 0.5;   // feet position inside the stage (fraction of width)
     this.footY = 0.88;  // fraction of height
   }
 
   setPack(pack) { this.pack = pack; if (this.state) this.render(this.state, true); }
   setSize(px) { this.size = px; if (this.state) this.render(this.state, true); }
+  setOutfit(o) { this.outfit = o; if (this.state) this.render(this.state, true); }
   setFlip(f) { this.flip = f; this.mover.classList.toggle('flip', f); }
 
   has(state) { return !!(this.pack && this.pack.states[state]); }
@@ -48,7 +52,9 @@ export class PetSprite {
     this.mover.dataset.motion = motion;
     this.mover.dataset.state = name;
 
-    let html = `<img class="pet-img" draggable="false" alt="" src="${def.image}" style="width:100%;height:100%">`;
+    const skin = SKINS[this.outfit?.skin]?.filter || '';
+    let html = `<img class="pet-img" draggable="false" alt="" src="${def.image}" style="width:100%;height:100%${skin ? ';filter:' + skin : ''}">`;
+    html += cosmeticsHtml(name, def, this.outfit, s);
     for (const e of def.effects) {
       html += `<img class="pet-fx fx-${e.anim}" draggable="false" alt="" src="${e.image}"
         style="left:${e.x * s}px;top:${e.y * s}px;width:${e.w * s}px;height:${e.h * s}px;animation-delay:${e.delay}s">`;
