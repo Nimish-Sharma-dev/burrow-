@@ -36,3 +36,11 @@ These are measurements from this run and may vary by environment.
 ## Scope and changes
 
 No application code was changed. The temporary desktop and relay processes were stopped after testing. Native window interactions, microphone recording and real two-computer use remain unverified.
+
+## Follow-up fixes
+
+### Windows build path
+
+Fixed the resource compiler failure for workspace paths containing apostrophes. The Windows build copies the icon to a temporary path without apostrophes before compiling the resource. If the temporary directory also contains an apostrophe, the build reports that limitation.
+
+Retested `npm run tauri dev` in the original workspace. The build completed and the Burrow Pet window was responsive.
