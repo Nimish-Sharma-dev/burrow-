@@ -44,3 +44,11 @@ No application code was changed. The temporary desktop and relay processes were 
 Fixed the resource compiler failure for workspace paths containing apostrophes. The Windows build copies the icon to a temporary path without apostrophes before compiling the resource. If the temporary directory also contains an apostrophe, the build reports that limitation.
 
 Retested `npm run tauri dev` in the original workspace. The build completed and the Burrow Pet window was responsive.
+
+### Frontend build warnings
+
+Removed two ineffective dynamic imports on the Connect and Chat pages. The frontend build and 20 unit checks passed. Storage and feed/pet browser checks passed again (27/27 and 11/11).
+
+Split the editor and Markdown parser dependencies into separate production chunks. The largest generated JavaScript chunk fell from about 923 kB to 370 kB. The production preview loaded both pages without errors using a simulated Tauri bridge.
+
+The relay's unused `User.name` compiler warning remains. No functional failure was observed from it.

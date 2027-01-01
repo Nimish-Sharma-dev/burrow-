@@ -11,6 +11,16 @@ export default defineConfig({
         main: resolve(__dirname, 'index.html'),
         pet: resolve(__dirname, 'pet.html'),
       },
+      output: {
+        manualChunks(id) {
+          if (id.includes('/node_modules/@lezer/')) {
+            return 'markdown-parser';
+          }
+          if (id.includes('/node_modules/@codemirror/') || id.includes('/node_modules/codemirror/')) {
+            return 'editor';
+          }
+        },
+      },
     },
   },
 });
