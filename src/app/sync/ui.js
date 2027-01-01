@@ -1,6 +1,7 @@
 // The Connect page: create a shared space, join with an invite code, see who is online.
 import { sync } from './index.js';
 import { store } from '../vault/store.js';
+import { api } from '../vault/api.js';
 import { COLORS, createSpace, joinSpace, fetchMe, fetchUsage, renewInvite, loadConfig, deviceId } from './engine.js';
 import { exportBackup, restoreBackup } from '../backup.js';
 
@@ -148,7 +149,7 @@ export function renderConnectPage(host) {
       catch (err) { msg.textContent = `Could not create the backup: ${err.message || err}`; }
       e.target.disabled = false;
     };
-    root.querySelector('#bk-open').onclick = () => import('../vault/api.js').then(({ api }) => api.backupFolder(store.root)).catch((err) => { root.querySelector('#bk-msg').textContent = String(err); });
+    root.querySelector('#bk-open').onclick = () => api.backupFolder(store.root).catch((err) => { root.querySelector('#bk-msg').textContent = String(err); });
     root.querySelector('#bk-file').onchange = async (e) => {
       const f = e.target.files[0]; e.target.value = ''; if (!f) return;
       const msg = root.querySelector('#bk-msg'); msg.textContent = 'Restoring\u2026';
