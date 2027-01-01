@@ -1,0 +1,38 @@
+# Test results
+
+Date 2027-01-01 (Windows)
+
+## Summary
+
+The automated functional checks passed. The desktop application launched successfully from a temporary copy with a path that contains no apostrophe. Manual interaction with the native windows was not verified.
+
+## Results
+
+| Check | Result |
+| --- | --- |
+| `npm install` | Passed. npm reported two dependency advisories (one moderate and one critical). No dependency changes were made. |
+| `npm test` | Passed, 20 of 20. |
+| `npm run build` | Passed. Vite warned about mixed static/dynamic imports and a JavaScript chunk over 500 kB. |
+| `cargo build --release` in `server` | Passed. Rust warned that the `User.name` field is unused. |
+| `npm run tauri dev` | Initial build failed because the Windows resource compiler could not resolve the icon path containing an apostrophe. Retried from a temporary copy of the same source in a path without an apostrophe. The build completed and the Burrow Pet window process was responsive. |
+| `storage_e2e.py` | Passed, 27 of 27. Checked device sync, offline edits, backup and restore. No browser errors were recorded. |
+| `stores_smoke.py` | Passed, 11 of 11. Checked feed and pet synchronization and persistence. No page errors were recorded. |
+| `mailbox_test.mjs` | Passed, 15 of 15. Checked delivery confirmation, pruning and resynchronization. Node printed an experimental SQLite warning. |
+| `bench.py` | Completed successfully. Measurements are below. |
+
+## Browser test setup
+
+Installed Playwright and Chromium in a temporary test environment. Ran the documented browser harness against Vite and a fresh relay data directory for each test. The test scripts were copied to the temporary directory and their Unix-style data paths were adjusted for Windows. The harness substitutes for native file commands, so these tests do not establish that every native desktop interaction works.
+
+## Benchmark observations
+
+- 3,000 typed characters produced 79,925 bytes of server document payload across 3,011 rows.
+- 2,000 messages produced 510,890 bytes of server payload, about 255 bytes per message.
+- Twenty 200 KB files occupied 4,096,000 bytes of server blob storage.
+- After deletion, the benchmark reported no remaining secret text or deleted file messages on the server.
+
+These are measurements from this run and may vary by environment.
+
+## Scope and changes
+
+No application code was changed. The temporary desktop and relay processes were stopped after testing. Native window interactions, microphone recording and real two-computer use remain unverified.
