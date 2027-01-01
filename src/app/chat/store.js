@@ -1,6 +1,7 @@
 // Chat state: messages, reactions, pins, read markers, an outbox for offline sending, and queries.
 // Everything is folded from operations that travel through the same ordered log as notes.
 import * as idb from '../sync/idb.js';
+import { sha256 } from '../sync/engine.js';
 
 const dec = new TextDecoder();
 const fromB64 = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
@@ -8,6 +9,13 @@ export const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Dat
 export const URL_RE = /https?:\/\/[^\s<>"')\]]+[^\s<>"')\].,;:!?]/g;
 export const urlsIn = (t) => (t || '').match(URL_RE) || [];
 export const MAX_FILE = 25 * 1024 * 1024;
+/** Every attachment hash mentioned anywhere in an operation (photos, voice, thumbnails, link images, story pictures). */
+export function hashesInOp(v, out = new Set()) {
+  if (typeof v === 'string') { if (/^[0-9a-f]{64}$/.test(v)) out.add(v); }
+  else if (Array.isArray(v)) v.forEach((x) => hashesInOp(x, out));
+  else if (v && typeof v === 'object') Object.values(v).forEach((x) => hashesInOp(x, out));
+  return out;
+}
 
 export class ChatStore {
   constructor(eng) {
@@ -43,13 +51,13 @@ export class ChatStore {
     return this.appliedSeq;
   }
   persist() {
-    if (!this.eng.cfg || !this.eng.meta) return;
-    idb.set(this.k('chat'), {
+    if (!this.eng.cfg || !this.eng.meta) return undefined;
+    return idb.set(this.k('chat'), {
       msgs: [...this.msgs.values()], reads: this.reads, outbox: this.outbox, uploaded: [...this.uploaded],
       appliedSeq: this.eng.meta.lastSeq,
-    }).catch(() => {});
+    });
   }
-  persistSoon() { clearTimeout(this.persistTimer); this.persistTimer = setTimeout(() => this.persist(), 600); }
+  persistSoon() { clearTimeout(this.persistTimer); this.persistTimer = setTimeout(() => this.persist()?.catch(() => {}), 600); }
 
   // ------------------------------------------------------------ applying operations
   applyEvent(ev, live) {
@@ -57,6 +65,7 @@ export class ChatStore {
     try { op = JSON.parse(dec.decode(fromB64(ev.data))); } catch { return; }
     const isNew = op.op === 'msg' && !this.msgs.has(op.id);
     this.applyOp(op, ev.author, ev.seq);
+    if (ev.author !== this.me) this.eng.needMedia(hashesInOp(op), ev.seq);   // keep a copy before the server may forget it
     if (live && isNew && ev.author !== this.me) this.emit('incoming', { msg: this.msgs.get(op.id) });
   }
 
@@ -122,9 +131,15 @@ export class ChatStore {
   }
 
   async flush() {
-    if (this.flushing || !this.eng.caughtUp) return;
+    if (!this.eng.caughtUp) return;
+    if (this.flushing) { this.flushAgain = true; return; }   // something was added during an upload: go round again
     this.flushing = true;
-    try {
+    try { do { this.flushAgain = false; await this.flushOnce(); } while (this.flushAgain && this.eng.caughtUp); }
+    finally { this.flushing = false; }
+  }
+
+  async flushOnce() {
+    {
       for (const op of [...this.outbox]) {
         if (!this.eng.caughtUp) break;
         if (this.inflight.has(op.oid)) continue;
@@ -135,7 +150,7 @@ export class ChatStore {
         } catch (e) { console.warn('chat: upload failed', e); this.inflight.delete(op.oid); break; }
         if (!this.eng.sendTracked({ t: 'chat', op }, { chat: op.oid })) { this.inflight.delete(op.oid); break; }
       }
-    } finally { this.flushing = false; }
+    }
   }
 
   onAck(oid, seq) {
@@ -188,7 +203,6 @@ export class ChatStore {
     this.uploaded.add(hash); this.persistSoon();
   }
   async hashAndCache(bytes) {
-    const { sha256 } = await import('../sync/engine.js');
     const hash = await sha256(bytes);
     await this.cacheBytes(hash, bytes);
     return hash;

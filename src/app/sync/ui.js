@@ -1,7 +1,9 @@
 // The Connect page: create a shared space, join with an invite code, see who is online.
 import { sync } from './index.js';
 import { store } from '../vault/store.js';
-import { COLORS, createSpace, joinSpace, fetchMe, renewInvite, loadConfig } from './engine.js';
+import { api } from '../vault/api.js';
+import { COLORS, createSpace, joinSpace, fetchMe, fetchUsage, renewInvite, loadConfig, deviceId } from './engine.js';
+import { exportBackup, restoreBackup } from '../backup.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DEF_KEY = 'burrow.sync.defaults';
@@ -85,6 +87,23 @@ export function renderConnectPage(host) {
     });
   }
 
+  // ---------------------------------------------------------------- storage panel
+  const fmtBytes = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B');
+  const ago = (s) => { const d = Date.now() / 1000 - s; return d < 90 ? 'just now' : d < 5400 ? Math.round(d / 60) + ' min ago' : d < 129600 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' days ago'; };
+  async function loadStorage(root) {
+    const el = root.querySelector('#stor-body'); if (!el) return;
+    try {
+      const u = await fetchUsage(sync.cfg);
+      const kinds = Object.fromEntries(u.events.map((e) => [e.kind, e]));
+      const pend = sync.pendingPaths().size;
+      const mine = deviceId();
+      el.innerHTML = `<p>Everything lives on your devices. The server is only a mailbox: it forgets chat, posts, stories and nudges <b>${u.retention_days} day${u.retention_days === 1 ? '' : 's'}</b> after every device has confirmed it. Notes stay on the server as a small copy so a new device can join.</p>
+        <div class="stor-grid"><div><b>${fmtBytes(u.db_bytes)}</b><small>server database</small></div><div><b>${fmtBytes(u.blobs_bytes)}</b><small>photos, voice and files held</small></div><div><b>${(kinds.chat?.count || 0) + (kinds.feed?.count || 0)}</b><small>chat and feed items waiting for a device</small></div><div><b>${pend}</b><small>note${pend === 1 ? '' : 's'} waiting to upload</small></div></div>
+        <div class="stor-devs">${u.devices.map((d) => { const behind = Math.max(0, u.max_seq - d.last_ack); return `<div><i class="sdot ${behind === 0 ? 'ok' : 'warn'}"></i><b>${esc(d.user || 'Device')}${d.id === mine ? ' (this computer)' : ''}</b> <small>${behind === 0 ? 'has everything' : `still to confirm ${behind} item${behind === 1 ? '' : 's'}`}, seen ${esc(ago(d.last_seen))}</small></div>`; }).join('')}</div>
+        <p class="hint">A device unseen for ${u.device_ttl_days} days stops holding things back. Restore a backup on a new device to bring its old history.</p>`;
+    } catch (e) { el.innerHTML = `<span class="muted">Could not read the server's storage report (${esc(e.message || e)}). You may need to update the server.</span>`; }
+  }
+
   // ---------------------------------------------------------------- connected
   async function refreshMe() {
     try { me = await fetchMe(sync.cfg); meErr = ''; } catch (e) { meErr = e.message; }
@@ -112,6 +131,9 @@ export function renderConnectPage(host) {
         <p class="hint">Send them this code. They choose <b>Join with a code</b> on this page. It works once and expires in 7 days.</p>
         <div class="invite"><code id="code">${esc(code || '\u2026')}</code><button class="btn" id="copy">Copy</button><button class="btn" id="renew">New code</button></div>
         <p class="hint" style="margin-bottom:0">They also need the server address: <b>${esc(cfg.serverUrl)}</b></p></section>` : ''}
+      <section class="card" id="stor"><h3>Storage and backup</h3><div id="stor-body" class="stor"><span class="muted">Checking the server\u2026</span></div>
+        <div class="btns" style="margin-top:10px"><button class="btn" id="bk-make">Create a backup</button><button class="btn" id="bk-open">Open backups folder</button><label class="btn" for="bk-file">Restore from a backup\u2026</label><input type="file" id="bk-file" accept=".zip" hidden></div>
+        <p class="hint" id="bk-msg" role="status" style="margin-bottom:0"></p></section>
       <section class="card"><h3>This device</h3>
         <p class="hint">Disconnecting stops syncing and forgets the link. Your notes stay exactly as they are on this computer.</p>
         <button class="btn danger-o" id="dis">Disconnect this vault</button></section>`;
@@ -120,6 +142,20 @@ export function renderConnectPage(host) {
     root.querySelector('#renew')?.addEventListener('click', async () => { try { const r = await renewInvite(cfg); me = { ...(me || {}), invite_code: r.invite_code }; drawConnected(root); } catch (e) { meErr = e.message; drawConnected(root); } });
     root.querySelector('#dis').onclick = async () => { if (confirm('Disconnect this vault from the shared space? Your notes stay on this computer.')) { me = null; await sync.disconnect(); } };
     if (!me || !me.members) setTimeout(refreshMe, 0);
+    loadStorage(root);
+    root.querySelector('#bk-make').onclick = async (e) => {
+      const msg = root.querySelector('#bk-msg'); e.target.disabled = true; msg.textContent = 'Creating the backup\u2026';
+      try { const r = await exportBackup(); msg.textContent = `Saved ${r.name} (${fmtBytes(r.bytes)}): ${r.notes} notes, ${r.files} files, ${r.messages} messages, ${r.media} photos and voice messages. Copy it somewhere safe, such as OneDrive or Google Drive.`; }
+      catch (err) { msg.textContent = `Could not create the backup: ${err.message || err}`; }
+      e.target.disabled = false;
+    };
+    root.querySelector('#bk-open').onclick = () => api.backupFolder(store.root).catch((err) => { root.querySelector('#bk-msg').textContent = String(err); });
+    root.querySelector('#bk-file').onchange = async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      const msg = root.querySelector('#bk-msg'); msg.textContent = 'Restoring\u2026';
+      try { const r = await restoreBackup(f); msg.textContent = `Restored: ${r.notes} notes, ${r.files} files, ${r.messages} messages, ${r.posts} posts, ${r.media} photos and voice messages added. Nothing you already had was changed.${r.skippedHistory ? ' Connect to your partner first to restore chat history.' : ''}`; }
+      catch (err) { msg.textContent = `Could not restore: ${err.message || err}`; }
+    };
   }
 
   draw();

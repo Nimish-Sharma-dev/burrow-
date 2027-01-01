@@ -1,23 +1,35 @@
 fn main() {
-    #[cfg(target_os = "windows")]
-    {
-        // Use a path without apostrophes so tauri-winres doesn't emit `\'` that rc.exe rejects.
-        let mut icon = std::path::PathBuf::from("icons/icon.ico");
-        if let Ok(abs) = std::fs::canonicalize(&icon) {
-            if abs.to_string_lossy().contains('\'') {
-                let tmp = std::env::temp_dir().join("burrow-win-icon.ico");
-                if !tmp.to_string_lossy().contains('\'') && std::fs::copy(&abs, &tmp).is_ok() {
-                    icon = tmp;
-                }
-            } else {
-                icon = abs;
-            }
-        }
-        let attrs = tauri_build::Attributes::new().windows_attributes(
-            tauri_build::WindowsAttributes::new().window_icon_path(icon),
-        );
-        tauri_build::try_build(attrs).expect("failed to run tauri-build");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        tauri_build::build();
+        return;
     }
-    #[cfg(not(target_os = "windows"))]
-    tauri_build::build();
+
+    println!("cargo:rerun-if-changed=icons/icon.ico");
+    let source = std::env::current_dir().unwrap().join("icons/icon.ico");
+    if !source.to_string_lossy().contains('\'') {
+        tauri_build::build();
+        return;
+    }
+
+    // tauri-winres canonicalizes the icon path and escapes apostrophes in a
+    // way that rc.exe cannot read. Compile from a temporary icon copy.
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("burrow-icon-{}-{unique}", std::process::id()));
+    assert!(
+        !dir.to_string_lossy().contains('\''),
+        "Windows resource compilation needs a temporary directory without apostrophes"
+    );
+    std::fs::create_dir(&dir).expect("create temporary icon directory");
+    let icon = dir.join("icon.ico");
+    std::fs::copy(source, &icon).expect("copy temporary icon");
+    let attributes = tauri_build::Attributes::new().windows_attributes(
+        tauri_build::WindowsAttributes::new().window_icon_path(&icon),
+    );
+    let result = tauri_build::try_build(attributes);
+    let _ = std::fs::remove_file(icon);
+    let _ = std::fs::remove_dir(dir);
+    result.expect("failed to build Tauri application");
 }

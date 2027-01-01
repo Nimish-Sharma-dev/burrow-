@@ -31,10 +31,10 @@ export class PetStore {
     return this.appliedSeq;
   }
   persist() {
-    if (!this.eng.cfg || !this.eng.meta) return;
-    idb.set(this.k('pet'), { outfits: this.outfits, gifts: [...this.gifts.values()], nudges: [...this.nudges.values()].slice(-300), delivered: [...this.delivered].slice(-300), outbox: this.outbox, appliedSeq: this.eng.meta.lastSeq, lastRead: this.lastRead }).catch(() => {});
+    if (!this.eng.cfg || !this.eng.meta) return undefined;
+    return idb.set(this.k('pet'), { outfits: this.outfits, gifts: [...this.gifts.values()], nudges: [...this.nudges.values()].slice(-300), delivered: [...this.delivered].slice(-300), outbox: this.outbox, appliedSeq: this.eng.meta.lastSeq, lastRead: this.lastRead });
   }
-  persistSoon() { clearTimeout(this.persistTimer); this.persistTimer = setTimeout(() => this.persist(), 600); }
+  persistSoon() { clearTimeout(this.persistTimer); this.persistTimer = setTimeout(() => this.persist()?.catch(() => {}), 600); }
 
   // ------------------------------------------------------------ applying operations
   applyEvent(ev, live) {
@@ -80,16 +80,22 @@ export class PetStore {
   answerGift(id, accepted) { const g = this.gifts.get(id); if (g && g.from !== this.me && g.status === 'pending') this.act({ op: 'gifta', id, accepted }); }
 
   async flush() {
-    if (this.flushing || !this.eng.caughtUp) return;
+    if (!this.eng.caughtUp) return;
+    if (this.flushing) { this.flushAgain = true; return; }   // something was added during an upload: go round again
     this.flushing = true;
-    try {
+    try { do { this.flushAgain = false; await this.flushOnce(); } while (this.flushAgain && this.eng.caughtUp); }
+    finally { this.flushing = false; }
+  }
+
+  async flushOnce() {
+    {
       for (const op of [...this.outbox]) {
         if (!this.eng.caughtUp) break;
         if (this.inflight.has(op.oid)) continue;
         this.inflight.add(op.oid);
         if (!this.eng.sendTracked({ t: 'petop', op }, { pet: op.oid })) { this.inflight.delete(op.oid); break; }
       }
-    } finally { this.flushing = false; }
+    }
   }
   onAck(oid) { this.outbox = this.outbox.filter((o) => o.oid !== oid); this.inflight.delete(oid); this.persistSoon(); }
 

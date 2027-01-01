@@ -2,7 +2,7 @@
 
 A shared notes vault, chat, feed and a desktop pet for two people. Built with Tauri 2 (Rust) and plain JavaScript.
 
-**This is Part 6 of 6, the last: the connected pet. Your partner's commands, nudges, presence, and cosmetics with gifts, on top of the calendar and feed (Part 5), chat (Part 4), sharing (Part 3), the vault (Part 2) and the desktop pet (Part 1).**
+**This is Part 7: storage. The server is now a mailbox, deletes really delete, and there is backup and restore. It builds on Part 6, the connected pet. Your partner's commands, nudges, presence, and cosmetics with gifts, on top of the calendar and feed (Part 5), chat (Part 4), sharing (Part 3), the vault (Part 2) and the desktop pet (Part 1).**
 
 | Part | Contents | Status |
 |---|---|---|
@@ -11,7 +11,8 @@ A shared notes vault, chat, feed and a desktop pet for two people. Built with Ta
 | 3 | Relay server, pairing, live co-editing | done |
 | 4 | Chat, voice messages, search | done |
 | 5 | Calendar and Feed | done |
-| 6 | Pet connection, nudges, cosmetics | this folder |
+| 6 | Pet connection, nudges, cosmetics | done |
+| 7 | Storage: mailbox server, real deletes, backup and restore | this folder |
 
 ## Set up on Windows (one time)
 
@@ -49,6 +50,20 @@ Burrow needs a small server that you can both reach. Build and start it first: *
 Then, in the app: **Connect** (link icon on the left). One of you chooses **Start a shared space** and sends the other an invite code and the server address. The other chooses **Join with a code**.
 
 After that, notes, folders and attachments stay in step. Edit the same note at the same time and you will see each other's cursors. The status bar shows whether your partner is online, and a coloured dot appears on the tab of the note they have open.
+
+## Storage and backups
+
+Your notes, chat, feed and photos live on **your devices**. The server only holds things until every device has them, then forgets them (after 30 days by default), so a free host is enough and nothing depends on it. Deleting a message or post erases it from the server at once.
+
+Open **Connect**, then **Storage and backup**:
+
+- **See what the server holds** and whether each device has everything.
+- **Create a backup**: a zip of your notes, files, chat, feed and the photos and voice messages saved on this computer. Copy it to OneDrive or Google Drive now and then.
+- **Restore from a backup**: how a new computer or phone gets old history, since the server forgets it. It only adds what is missing and never overwrites.
+
+The file list marks notes that have not reached the server yet with a small dot. Read **docs/STORAGE.md** for what lives where and the measured numbers, and **docs/DEPLOY.md** for free hosting.
+
+**Update the server again:** `cargo build --release` in `server`. Older apps still work with the new server, but the storage panel needs the new one.
 
 ## The connected pet
 

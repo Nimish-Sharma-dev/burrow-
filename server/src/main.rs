@@ -56,7 +56,17 @@ struct Hub {
     aware: HashMap<(String, String, String), String>, // (space, path, user) -> last awareness payload
 }
 
+struct Config {
+    retention_days: i64,     // delivered chat/feed/pet operations are removed after this many days
+    device_ttl_days: i64,    // a device not seen for this long no longer holds back pruning
+    blob_grace_secs: i64,    // unreferenced uploads are kept this long (they may be about to be announced)
+    prune_every_secs: u64,
+}
+
 struct App {
+    order: Mutex<()>,   // handles one message at a time, so an event is always queued to everyone before the sender's acknowledgement
+    cfg: Config,
+    db_path: PathBuf,
     db: Mutex<Connection>,
     hub: Mutex<Hub>,
     blob_dir: PathBuf,
@@ -99,6 +109,7 @@ fn clean_color(s: &str) -> String {
 fn err<T>(code: StatusCode, msg: &str) -> Result<T, (StatusCode, Json<Value>)> {
     Err((code, Json(json!({ "error": msg }))))
 }
+fn valid_token(s: &str) -> bool { !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') }
 fn valid_path(p: &str) -> bool {
     !p.is_empty() && p.len() < 600 && !p.starts_with('/') && !p.split('/').any(|s| s.is_empty() || s == ".." || s.starts_with('.')) && !p.contains('\\')
 }
@@ -181,7 +192,9 @@ fn init_db(db: &Connection) {
          CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, space TEXT NOT NULL, expires INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
          CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, space TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, extra TEXT NOT NULL DEFAULT '', data BLOB, author TEXT NOT NULL, ts INTEGER NOT NULL);
          CREATE INDEX IF NOT EXISTS events_space ON events(space, seq);
-         CREATE INDEX IF NOT EXISTS events_path ON events(space, path);",
+         CREATE INDEX IF NOT EXISTS events_path ON events(space, path);
+         CREATE TABLE IF NOT EXISTS devices (space TEXT NOT NULL, id TEXT NOT NULL, user TEXT NOT NULL, last_ack INTEGER NOT NULL DEFAULT 0, last_seen INTEGER NOT NULL, PRIMARY KEY (space, id));
+         CREATE TABLE IF NOT EXISTS space_state (space TEXT PRIMARY KEY, pruned_upto INTEGER NOT NULL DEFAULT 0);",
     )
     .expect("database setup failed");
 }
@@ -322,7 +335,7 @@ async fn handle_socket(socket: WebSocket, app: Shared, user: User) {
 
     while let Some(Ok(msg)) = stream.next().await {
         match msg {
-            Message::Text(t) => handle_msg(&app, &user, id, &tx, &t),
+            Message::Text(t) => { let _turn = app.order.lock().unwrap(); handle_msg(&app, &user, id, &tx, &t) }
             Message::Close(_) => break,
             _ => {}
         }
@@ -353,7 +366,19 @@ fn handle_msg(app: &App, user: &User, conn: u64, tx: &mpsc::UnboundedSender<Stri
 
     match t {
         "hello" => {
-            let since = v["since"].as_i64().unwrap_or(0);
+            let mut since = v["since"].as_i64().unwrap_or(0);
+            let device = str_of("device");
+            if valid_token(&device) {
+                let db = app.db.lock().unwrap();
+                db.execute(
+                    "INSERT INTO devices (space, id, user, last_ack, last_seen) VALUES (?1,?2,?3,0,?4) ON CONFLICT(space, id) DO UPDATE SET last_seen = ?4, user = ?3",
+                    params![space, device, user.id, now()],
+                ).unwrap();
+            }
+            // A device that is further behind than what has been pruned cannot be caught up incrementally.
+            let pruned: i64 = app.db.lock().unwrap().query_row("SELECT COALESCE((SELECT pruned_upto FROM space_state WHERE space = ?1), 0)", params![space], |r| r.get(0)).unwrap();
+            let resync = since > 0 && since < pruned;
+            if resync { since = 0; }
             let (rows, max_seq) = {
                 let db = app.db.lock().unwrap();
                 let mut stmt = db.prepare("SELECT seq, kind, path, extra, data, author FROM events WHERE space = ?1 AND seq > ?2 ORDER BY seq").unwrap();
@@ -368,7 +393,7 @@ fn handle_msg(app: &App, user: &User, conn: u64, tx: &mpsc::UnboundedSender<Stri
                 let max: i64 = db.query_row("SELECT COALESCE(MAX(seq), 0) FROM events WHERE space = ?1", params![space], |r| r.get(0)).unwrap();
                 (rows, max)
             };
-            send(tx, json!({ "t": "welcome", "you": user.id, "members": app.members(space), "seq": max_seq, "since": since }));
+            send(tx, json!({ "t": "welcome", "you": user.id, "members": app.members(space), "seq": max_seq, "since": since, "resync": resync, "pruned_upto": pruned }));
             for r in rows { send(tx, r); }
             send(tx, json!({ "t": "caught_up", "seq": max_seq }));
         }
@@ -463,6 +488,14 @@ fn handle_msg(app: &App, user: &User, conn: u64, tx: &mpsc::UnboundedSender<Stri
             }
             app.broadcast_presence(space);
         }
+        "ack_seq" => {
+            // A device reports the newest event it has safely stored. The server may forget events everyone has confirmed.
+            let (device, seq) = (str_of("device"), v["seq"].as_i64().unwrap_or(0));
+            if valid_token(&device) && seq > 0 {
+                let db = app.db.lock().unwrap();
+                db.execute("UPDATE devices SET last_ack = MAX(last_ack, ?3), last_seen = ?4 WHERE space = ?1 AND id = ?2", params![space, device, seq, now()]).unwrap();
+            }
+        }
         "chat" | "feed" | "petop" => {
             // Chat, feed and pet operations (message, post, outfit, gift, nudge, ...) share the ordered event log.
             let ekind = t.to_string();
@@ -482,6 +515,21 @@ fn handle_msg(app: &App, user: &User, conn: u64, tx: &mpsc::UnboundedSender<Stri
                 if ekind == "chat" && kind == "read" {
                     // Only the newest read marker per person matters.
                     db.execute("DELETE FROM events WHERE space = ?1 AND kind = 'chat' AND author = ?2 AND extra LIKE 'read:%'", params![space, user.id]).unwrap();
+                }
+            }
+            // Deleting something really removes it: the earlier operations about the same item are erased from the log.
+            {
+                let id = op["id"].as_str().unwrap_or("");
+                if valid_token(id) {
+                    let db = app.db.lock().unwrap();
+                    let purge = |needle: String| { let _ = db.execute("DELETE FROM events WHERE space = ?1 AND kind = ?2 AND instr(CAST(data AS TEXT), ?3) > 0", params![space, ekind, needle]); };
+                    match (ekind.as_str(), kind.as_str()) {
+                        ("chat", "del") => purge(format!("\"id\":\"{}\"", id)),
+                        ("feed", "pdel") => { purge(format!("\"id\":\"{}\"", id)); purge(format!("\"post\":\"{}\"", id)); }
+                        ("feed", "sdel") | ("feed", "cdel") => purge(format!("\"id\":\"{}\"", id)),
+                        ("chat", "edit") => { let _ = db.execute("DELETE FROM events WHERE space = ?1 AND kind = 'chat' AND instr(CAST(data AS TEXT), ?2) > 0 AND instr(CAST(data AS TEXT), '\"op\":\"edit\"') > 0", params![space, format!("\"id\":\"{}\"", id)]); }
+                        _ => {}
+                    }
                 }
             }
             let extra = if ekind == "chat" && kind == "read" { format!("read:{}", oid) } else { oid };
@@ -504,6 +552,85 @@ fn handle_msg(app: &App, user: &User, conn: u64, tx: &mpsc::UnboundedSender<Stri
     }
 }
 
+/// Forget what every active device has already confirmed, then delete uploads nothing refers to any more.
+fn prune_space(app: &App, space: &str) -> (usize, usize) {
+    let t = now();
+    let (min_ack, devices): (Option<i64>, i64) = {
+        let db = app.db.lock().unwrap();
+        db.query_row("SELECT MIN(last_ack), COUNT(*) FROM devices WHERE space = ?1 AND last_seen > ?2", params![space, t - app.cfg.device_ttl_days * 86400], |r| Ok((r.get(0)?, r.get(1)?))).unwrap()
+    };
+    let mut removed = 0;
+    if devices > 0 {
+        if let Some(ack) = min_ack {
+            let db = app.db.lock().unwrap();
+            let cut = t - app.cfg.retention_days * 86400;
+            let top: Option<i64> = db.query_row("SELECT MAX(seq) FROM events WHERE space = ?1 AND seq <= ?2 AND ts <= ?3 AND kind IN ('chat','feed','petop','rename','renamedir','delete','deletedir')", params![space, ack, cut], |r| r.get(0)).unwrap();
+            if let Some(top) = top {
+                removed = db.execute("DELETE FROM events WHERE space = ?1 AND seq <= ?2 AND ts <= ?3 AND kind IN ('chat','feed','petop','rename','renamedir','delete','deletedir')", params![space, ack, cut]).unwrap();
+                db.execute("INSERT INTO space_state (space, pruned_upto) VALUES (?1, ?2) ON CONFLICT(space) DO UPDATE SET pruned_upto = MAX(pruned_upto, ?2)", params![space, top]).unwrap();
+            }
+        }
+    }
+    // Uploads that no remaining event mentions.
+    let mut referenced = std::collections::HashSet::new();
+    {
+        let db = app.db.lock().unwrap();
+        let mut stmt = db.prepare("SELECT kind, extra, data FROM events WHERE space = ?1 AND kind IN ('blob','chat','feed','petop')").unwrap();
+        let rows = stmt.query_map(params![space], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<Vec<u8>>>(2)?))).unwrap();
+        for row in rows.flatten() {
+            if row.0 == "blob" { referenced.insert(row.1.to_lowercase()); }
+            else if let Some(d) = row.2 { if let Ok(j) = serde_json::from_slice::<Value>(&d) { collect_hashes(&j, &mut referenced); } }
+        }
+    }
+    let mut blobs = 0;
+    if let Ok(rd) = std::fs::read_dir(app.blob_dir.join(space)) {
+        for f in rd.flatten() {
+            let name = f.file_name().to_string_lossy().to_string();
+            let old = f.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).map(|e| e.as_secs() as i64 > app.cfg.blob_grace_secs).unwrap_or(false);
+            if valid_hash(&name) && old && !referenced.contains(&name.to_lowercase()) && std::fs::remove_file(f.path()).is_ok() { blobs += 1; }
+        }
+    }
+    (removed, blobs)
+}
+/// Keeps the database file small: fold the write-ahead log back in, and compact when a lot of it is empty pages.
+fn maintain(app: &App) {
+    let db = app.db.lock().unwrap();
+    let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+    let free: i64 = db.query_row("PRAGMA freelist_count", [], |r| r.get(0)).unwrap_or(0);
+    let total: i64 = db.query_row("PRAGMA page_count", [], |r| r.get(0)).unwrap_or(1);
+    if total > 256 && free * 10 > total * 4 {
+        let _ = db.execute_batch("VACUUM;");
+    }
+}
+fn collect_hashes(v: &Value, out: &mut std::collections::HashSet<String>) {
+    match v {
+        Value::String(s) => { if valid_hash(s) { out.insert(s.to_lowercase()); } }
+        Value::Array(a) => a.iter().for_each(|x| collect_hashes(x, out)),
+        Value::Object(o) => o.values().for_each(|x| collect_hashes(x, out)),
+        _ => {}
+    }
+}
+fn dir_size(p: &std::path::Path) -> u64 {
+    std::fs::read_dir(p).map(|rd| rd.flatten().map(|e| { let m = e.metadata(); match m { Ok(m) if m.is_dir() => dir_size(&e.path()), Ok(m) => m.len(), _ => 0 } }).sum()).unwrap_or(0)
+}
+
+/// What the server is holding for this space, so you can see it for yourself.
+async fn usage(State(app): State<Shared>, headers: HeaderMap) -> ApiResult {
+    let u = authed(&app, &headers)?;
+    let db_bytes: u64 = ["", "-wal"].iter().map(|x| std::fs::metadata(format!("{}{}", app.db_path.display(), x)).map(|m| m.len()).unwrap_or(0)).sum();
+    let (kinds, devices, pruned, max_seq) = {
+        let db = app.db.lock().unwrap();
+        let mut stmt = db.prepare("SELECT kind, COUNT(*), COALESCE(SUM(LENGTH(data)),0) FROM events WHERE space = ?1 GROUP BY kind").unwrap();
+        let kinds: Vec<Value> = stmt.query_map(params![u.space], |r| Ok(json!({ "kind": r.get::<_, String>(0)?, "count": r.get::<_, i64>(1)?, "bytes": r.get::<_, i64>(2)? }))).unwrap().flatten().collect();
+        let mut st2 = db.prepare("SELECT d.id, COALESCE(u.name,''), d.last_ack, d.last_seen FROM devices d LEFT JOIN users u ON u.id = d.user WHERE d.space = ?1 ORDER BY d.last_seen DESC").unwrap();
+        let devices: Vec<Value> = st2.query_map(params![u.space], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "user": r.get::<_, String>(1)?, "last_ack": r.get::<_, i64>(2)?, "last_seen": r.get::<_, i64>(3)? }))).unwrap().flatten().collect();
+        let pruned: i64 = db.query_row("SELECT COALESCE((SELECT pruned_upto FROM space_state WHERE space = ?1), 0)", params![u.space], |r| r.get(0)).unwrap();
+        let max: i64 = db.query_row("SELECT COALESCE(MAX(seq),0) FROM events WHERE space = ?1", params![u.space], |r| r.get(0)).unwrap();
+        (kinds, devices, pruned, max)
+    };
+    Ok(Json(json!({ "db_bytes": db_bytes, "blobs_bytes": dir_size(&app.blob_dir.join(&u.space)), "events": kinds, "devices": devices, "pruned_upto": pruned, "max_seq": max_seq, "retention_days": app.cfg.retention_days, "device_ttl_days": app.cfg.device_ttl_days })))
+}
+
 async fn health() -> &'static str { "burrow-server ok" }
 
 #[tokio::main]
@@ -513,7 +640,10 @@ async fn main() {
     std::fs::create_dir_all(data_dir.join("blobs")).expect("cannot create the data folder");
     let db = Connection::open(data_dir.join("burrow.db")).expect("cannot open the database");
     init_db(&db);
-    let app: Shared = Arc::new(App { db: Mutex::new(db), hub: Mutex::new(Hub::default()), blob_dir: data_dir.join("blobs"), next_conn: AtomicU64::new(1) });
+    let envn = |k: &str, d: i64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let cfg = Config { retention_days: envn("RETENTION_DAYS", 30), device_ttl_days: envn("DEVICE_TTL_DAYS", 60), blob_grace_secs: envn("BLOB_GRACE_SECS", 86400), prune_every_secs: envn("PRUNE_EVERY_SECS", 600) as u64 };
+    println!("Retention: {} days after everyone has it. Devices unseen for {} days stop holding things back.", cfg.retention_days, cfg.device_ttl_days);
+    let app: Shared = Arc::new(App { order: Mutex::new(()), cfg, db_path: data_dir.join("burrow.db"), db: Mutex::new(db), hub: Mutex::new(Hub::default()), blob_dir: data_dir.join("blobs"), next_conn: AtomicU64::new(1) });
 
     let router = Router::new()
         .route("/health", get(health))
@@ -521,12 +651,24 @@ async fn main() {
         .route("/api/join", post(join_space))
         .route("/api/me", get(me))
         .route("/api/invite/new", post(renew_invite))
+        .route("/api/usage", get(usage))
         .route("/api/blob/:hash", put(put_blob).get(get_blob))
         .route("/ws", get(ws_handler))
         .layer(DefaultBodyLimit::max(MAX_BLOB + 1024))
         .layer(CorsLayer::permissive())
-        .with_state(app);
+        .with_state(app.clone());
 
+    {
+        let app = app.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(app.cfg.prune_every_secs)).await;
+                let spaces: Vec<String> = { let db = app.db.lock().unwrap(); let mut st = db.prepare("SELECT id FROM spaces").unwrap(); let v: Vec<String> = st.query_map([], |r| r.get(0)).unwrap().flatten().collect(); v };
+                for sp in spaces { let (e, b) = prune_space(&app, &sp); if e + b > 0 { println!("Pruned {} confirmed events and {} unused uploads", e, b); } }
+                maintain(&app);
+            }
+        });
+    }
     let addr = format!("0.0.0.0:{}", port);
     let listener = tokio::net::TcpListener::bind(&addr).await.expect("cannot bind the port");
     println!("Burrow server listening on {}  (data: {})", addr, data_dir.display());

@@ -125,6 +125,7 @@ class Store {
     this.root = root;
     localStorage.setItem(ROOT_KEY, root);
     const { created } = await api.open(root);
+    api.trashPurge(root, 30).catch(() => {});   // deleted items are kept for 30 days, then really removed
     let entries = await api.list(root);
     if (created && !entries.some((e) => !e.is_dir)) {
       await this.seed();

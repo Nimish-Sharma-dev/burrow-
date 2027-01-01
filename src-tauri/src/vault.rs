@@ -337,3 +337,53 @@ pub fn open_url(url: String) -> Result<(), String> {
     }
     spawn(OPENER, &[url])
 }
+
+// ---------------------------------------------------------------- trash clean-up and backups
+/// Permanently removes items that have been in the trash longer than `days`.
+#[tauri::command(async)]
+pub fn vault_trash_purge(root: String, days: u64) -> Result<u32, String> {
+    let trash = root_path(&root)?.join(".burrow").join("trash");
+    if !trash.is_dir() {
+        return Ok(0);
+    }
+    let cut = now_ms().saturating_sub(days * 86_400_000);
+    let mut removed = 0;
+    for e in fs::read_dir(&trash).map_err(|e| e.to_string())? {
+        let e = e.map_err(|e| e.to_string())?;
+        let name = e.file_name().to_string_lossy().to_string();
+        // Trash entries are named "<milliseconds>-<original name>".
+        if let Some(ts) = name.split('-').next().and_then(|s| s.parse::<u64>().ok()) {
+            if ts < cut {
+                let p = e.path();
+                let r = if p.is_dir() { fs::remove_dir_all(&p) } else { fs::remove_file(&p) };
+                if r.is_ok() {
+                    removed += 1;
+                }
+            }
+        }
+    }
+    Ok(removed)
+}
+
+fn backups_dir(root: &str) -> Result<PathBuf, String> {
+    let dir = root_path(root)?.join(".burrow").join("backups");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Saves a backup zip inside the vault's hidden .burrow folder (it is never synced). Returns its full path.
+#[tauri::command(async)]
+pub fn backup_write(root: String, name: String, data_base64: String) -> Result<String, String> {
+    if !name.ends_with(".zip") || name.contains('/') || name.contains('\\') || name.contains("..") || name.starts_with('.') {
+        return Err("Invalid backup name".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data_base64.as_bytes()).map_err(|e| e.to_string())?;
+    let path = backups_dir(&root)?.join(&name);
+    fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command(async)]
+pub fn backup_open_folder(root: String) -> Result<(), String> {
+    spawn(OPENER, &[backups_dir(&root)?.to_string_lossy().to_string()])
+}

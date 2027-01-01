@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/src/app/app.css"></head>
+<body style="background:#888"><div id="stage" style="padding:0"><div id="window" class="window" style="border-radius:0"><div class="body"><main class="content flush" id="content"></main></div></div></div>
+<script>
+const fs = new Map(), dirs = new Set(['attachments']); let t0 = 1700000000000; window.__fs = fs; window.__backups = {};
+const ent = () => [...dirs].map(p=>({path:p,is_dir:true,mtime:0,created:0,size:0})).concat([...fs.entries()].map(([p,v])=>({path:p,is_dir:false,mtime:v.m,created:v.cr||v.m,size:(v.c||v.b||'').length})));
+const mkp = (rel)=>{ const d=rel.split('/').slice(0,-1).join('/'); if(d) dirs.add(d) };
+const h = {
+ vault_default_path: ()=>'C:\\V', vault_open: ()=>({created:!window.__seeded}), vault_list: ()=>{window.__seeded=true;return ent()},
+ vault_read: ({rel})=>{ if(!fs.has(rel)) throw 'missing'; return fs.get(rel).c }, vault_write: ({rel,content})=>{ fs.set(rel,{c:content,m:++t0,cr:fs.get(rel)?.cr||Date.now()}); mkp(rel); return t0 },
+ vault_read_data_url: ({rel})=>'data:image/png;base64,'+(fs.get(rel)?.b||''), vault_write_binary: ({rel,dataBase64})=>{ fs.set(rel,{b:dataBase64,m:++t0,cr:Date.now()}); mkp(rel); return rel },
+ vault_mkdir(){}, vault_rename: ({from,to})=>{ fs.set(to,fs.get(from)); fs.delete(from) }, vault_trash: ({rel})=>{ fs.delete(rel) }, vault_trash_purge: ()=>0,
+ vault_history_save(){}, vault_history_list: ()=>[], vault_history_read: ()=>'', open_url(){},
+ backup_write: ({name,dataBase64})=>{ window.__backups[name]=dataBase64; return 'C:\\V\\.burrow\\backups\\'+name }, backup_open_folder(){},
+ 'plugin:event|emit'(){}, 'plugin:event|listen': ({handler})=>handler, 'plugin:event|unlisten'(){},
+};
+window.__TAURI_INTERNALS__ = { invoke: async (c,a)=>{ if(!h[c]) throw 'no '+c; return h[c](a||{}); }, transformCallback: ()=>1, unregisterCallback(){} };
+</script>
+<script type="module">
+import { createVault } from '/src/app/vault/vault-view.js';
+import { renderConnectPage } from '/src/app/sync/ui.js';
+import { sync } from '/src/app/sync/index.js';
+import * as eng from '/src/app/sync/engine.js';
+import { store } from '/src/app/vault/store.js';
+import { exportBackup, restoreBackup } from '/src/app/backup.js';
+import * as idb from '/src/app/sync/idb.js';
+Object.assign(window, { __sync: sync, __eng: eng, __store: store, __idb: idb, __export: exportBackup, __restore: restoreBackup });
+const content = document.getElementById('content');
+const v = createVault({}); window.__vault = v; content.appendChild(v.el); await v.start();
+window.__showConnect = () => renderConnectPage(content); window.__showVault = () => { content.replaceChildren(v.el); v.onShow(); };
+document.title='ready';
+</script></body></html>

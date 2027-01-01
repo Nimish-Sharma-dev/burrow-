@@ -1,6 +1,6 @@
 // Feed state: posts, comments, likes and 24-hour stories, folded from operations in the shared log.
 import * as idb from '../sync/idb.js';
-import { uuid } from '../chat/store.js';
+import { uuid, hashesInOp } from '../chat/store.js';
 
 const dec = new TextDecoder();
 const fromB64 = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
@@ -39,19 +39,20 @@ export class FeedStore {
     return this.appliedSeq;
   }
   persist() {
-    if (!this.eng.cfg || !this.eng.meta) return;
-    idb.set(this.k('feed'), {
+    if (!this.eng.cfg || !this.eng.meta) return undefined;
+    return idb.set(this.k('feed'), {
       posts: [...this.posts.values()], comments: [...this.comments.values()], stories: [...this.stories.values()],
       outbox: this.outbox, appliedSeq: this.eng.meta.lastSeq,
-    }).catch(() => {});
+    });
   }
-  persistSoon() { clearTimeout(this.persistTimer); this.persistTimer = setTimeout(() => this.persist(), 600); }
+  persistSoon() { clearTimeout(this.persistTimer); this.persistTimer = setTimeout(() => this.persist()?.catch(() => {}), 600); }
 
   // ------------------------------------------------------------ applying operations
   applyEvent(ev, live) {
     let op; try { op = JSON.parse(dec.decode(fromB64(ev.data))); } catch { return; }
     const isNew = (op.op === 'post' && !this.posts.has(op.id)) || (op.op === 'story' && !this.stories.has(op.id)) || (op.op === 'comment' && !this.comments.has(op.id));
     this.applyOp(op, ev.author, ev.seq);
+    if (ev.author !== this.me) this.eng.needMedia(hashesInOp(op), ev.seq);
     if (live && isNew && ev.author !== this.me) this.emit('incoming', { kind: op.op, id: op.id });
   }
 
@@ -66,7 +67,7 @@ export class FeedStore {
       case 'comment': {
         if (this.comments.has(op.id)) break;
         const p = this.posts.get(op.post); if (!p || p.deleted) break;
-        this.comments.set(op.id, { id: op.id, post: op.post, from: author, ts: op.ts || Date.now(), text: String(op.text || '').slice(0, 2000), likes: [], deleted: false });
+        this.comments.set(op.id, { id: op.id, seq: seq || 0, post: op.post, from: author, ts: op.ts || Date.now(), text: String(op.text || '').slice(0, 2000), likes: [], deleted: false });
         break;
       }
       case 'cdel': { const c = this.comments.get(op.id); const p = c && this.posts.get(c.post); if (c && (c.from === author || p?.from === author)) c.deleted = true; break; }
@@ -79,7 +80,7 @@ export class FeedStore {
       }
       case 'story':
         if (this.stories.has(op.id)) break;
-        this.stories.set(op.id, { id: op.id, from: author, ts: op.ts || Date.now(), kind: op.kind || 'image', att: op.att || [], text: op.text || '', bg: op.bg || STORY_COLORS[0], caption: op.caption || '', views: {}, deleted: false });
+        this.stories.set(op.id, { id: op.id, seq: seq || 0, from: author, ts: op.ts || Date.now(), kind: op.kind || 'image', att: op.att || [], text: op.text || '', bg: op.bg || STORY_COLORS[0], caption: op.caption || '', views: {}, deleted: false });
         break;
       case 'sdel': { const s = this.stories.get(op.id); if (s && s.from === author) s.deleted = true; break; }
       case 'sview': { const s = this.stories.get(op.id); if (s && !s.views[author]) s.views[author] = op.ts || Date.now(); break; }
@@ -107,9 +108,15 @@ export class FeedStore {
   viewStory(id) { const s = this.stories.get(id); if (s && s.from !== this.me && !s.views[this.me]) this.act({ op: 'sview', id, ts: Date.now() }); }
 
   async flush() {
-    if (this.flushing || !this.eng.caughtUp) return;
+    if (!this.eng.caughtUp) return;
+    if (this.flushing) { this.flushAgain = true; return; }   // something was added during an upload: go round again
     this.flushing = true;
-    try {
+    try { do { this.flushAgain = false; await this.flushOnce(); } while (this.flushAgain && this.eng.caughtUp); }
+    finally { this.flushing = false; }
+  }
+
+  async flushOnce() {
+    {
       for (const op of [...this.outbox]) {
         if (!this.eng.caughtUp) break;
         if (this.inflight.has(op.oid)) continue;
@@ -118,7 +125,7 @@ export class FeedStore {
         catch (e) { console.warn('feed: upload failed', e); this.inflight.delete(op.oid); break; }
         if (!this.eng.sendTracked({ t: 'feed', op }, { feed: op.oid })) { this.inflight.delete(op.oid); break; }
       }
-    } finally { this.flushing = false; }
+    }
   }
   onAck(oid, seq) {
     const op = this.outbox.find((o) => o.oid === oid);
