@@ -1,6 +1,7 @@
 // Chat state: messages, reactions, pins, read markers, an outbox for offline sending, and queries.
 // Everything is folded from operations that travel through the same ordered log as notes.
 import * as idb from '../sync/idb.js';
+import { sha256 } from '../sync/engine.js';
 
 const dec = new TextDecoder();
 const fromB64 = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
@@ -202,7 +203,6 @@ export class ChatStore {
     this.uploaded.add(hash); this.persistSoon();
   }
   async hashAndCache(bytes) {
-    const { sha256 } = await import('../sync/engine.js');
     const hash = await sha256(bytes);
     await this.cacheBytes(hash, bytes);
     return hash;
