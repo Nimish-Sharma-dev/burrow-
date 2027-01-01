@@ -98,6 +98,10 @@ Outfits, gifts and nudges are stored in the same ordered log as chat. Live comma
 
 Stop it, run `cargo build --release` in the `server` folder, and start it again. Your database and attachments in `DATA_DIR` are kept. Update the server before (or together with) the apps, since older servers do not know about chat.
 
+## Mailbox rules and settings
+
+The server forgets chat, posts, stories and nudges once every device has confirmed them (30 days by default). Deleting something erases it from the server at once. See `docs/STORAGE.md`, and `docs/DEPLOY.md` for the settings (`RETENTION_DAYS` and others) and free hosting.
+
 ## Known limits (version 1)
 
 - **No end-to-end encryption yet.** Whoever runs the server can read the data in `DATA_DIR`.

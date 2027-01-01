@@ -166,3 +166,5 @@ tr:hover .tbl-x { opacity: 1; } .tbl-x:hover { background: var(--panel-2); color
 .invite code { font: 600 22px var(--mono); letter-spacing: .08em; padding: 8px 16px; background: var(--panel-2); border-radius: 10px; user-select: all; }
 .btn.danger-o { color: var(--danger); border-color: var(--danger); }
 .btn:disabled { opacity: .6; cursor: progress; }
+
+.ti.pend .tn::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 7px; border-radius: 50%; background: var(--honey); vertical-align: 2px; }

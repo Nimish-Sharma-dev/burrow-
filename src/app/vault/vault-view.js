@@ -506,13 +506,14 @@ export function createVault(opts = {}) {
     const kids = new Map();
     for (const e of store.entries) { const d = dirOf(e.path); (kids.get(d) || kids.set(d, []).get(d)).push(e); }
     const cur = activePane?.active?.path;
+    const pend = sync.enabled ? sync.pendingPaths() : new Set();
     const out = [];
     const walk = (dir, depth) => {
       const list = (kids.get(dir) || []).sort((a, b) => (a.is_dir === b.is_dir ? baseName(a.path).localeCompare(baseName(b.path), undefined, { sensitivity: 'base' }) : a.is_dir ? -1 : 1));
       for (const e of list) {
         const open = S.expanded.has(e.path);
         const name = e.is_dir ? baseName(e.path) : isMd(e.path) ? noteName(e.path) : baseName(e.path);
-        out.push(`<div class="ti${e.is_dir ? ' dir' : ''}${e.path === cur ? ' on' : ''}${!e.is_dir && !isMd(e.path) ? ' att' : ''}" role="treeitem" ${e.is_dir ? `aria-expanded="${open}"` : ''} data-path="${esc(e.path)}" data-dir="${e.is_dir}" draggable="true" style="--d:${depth}" tabindex="-1">
+        out.push(`<div class="ti${e.is_dir ? ' dir' : ''}${pend.has(e.path) ? ' pend' : ''}${e.path === cur ? ' on' : ''}${!e.is_dir && !isMd(e.path) ? ' att' : ''}" role="treeitem" ${e.is_dir ? `aria-expanded="${open}"` : ''} data-path="${esc(e.path)}" data-dir="${e.is_dir}" draggable="true" style="--d:${depth}" tabindex="-1">
           <span class="chev">${e.is_dir ? (open ? '\u25BE' : '\u25B8') : ''}</span><span class="tn">${esc(name)}</span></div>`);
         if (e.is_dir && open) walk(e.path, depth + 1);
       }
@@ -906,6 +907,7 @@ export function createVault(opts = {}) {
   });
 
   // ---------------------------------------------------------------- sharing status
+  let pendTimer = null;
   function renderSync() {
     const btn = $('#st-sync');
     if (!sync.enabled) { btn.innerHTML = '<i class="sdot off"></i>Not shared'; btn.title = 'Connect this vault to share it'; return; }
@@ -920,6 +922,7 @@ export function createVault(opts = {}) {
   }
   $('#st-sync').addEventListener('click', () => opts.onConnect?.());
   sync.on((kind, detail) => {
+    if (kind === 'pending' || kind === 'synced') { clearTimeout(pendTimer); pendTimer = setTimeout(renderFiles, 300); }
     if (kind === 'status' || kind === 'presence') { renderSync(); for (const p of panes) renderTabs(p); }
     else if (kind === 'config') {
       renderSync();

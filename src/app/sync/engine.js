@@ -6,10 +6,16 @@ import { yCollab } from 'y-codemirror.next';
 import { api } from '../vault/api.js';
 import { isMd, noteName, dirOf, baseName, SEED_NOTES } from '../vault/store.js';
 import * as idb from './idb.js';
-import { ChatStore } from '../chat/store.js';
+import { ChatStore, hashesInOp } from '../chat/store.js';
 import { FeedStore } from '../feed/store.js';
 import { PetStore } from '../petlink/store.js';
 
+/** A random id for this install, so the server can tell your computer from your phone. */
+export const deviceId = () => {
+  let d = localStorage.getItem('burrow.device');
+  if (!d || !/^[A-Za-z0-9_-]{6,64}$/.test(d)) { d = 'd' + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('burrow.device', d); }
+  return d;
+};
 const cfgKey = (root) => 'burrow.sync.' + root;
 export const loadConfig = (root) => { try { return JSON.parse(localStorage.getItem(cfgKey(root)) || 'null'); } catch { return null; } };
 export const saveConfig = (root, cfg) => { if (cfg) localStorage.setItem(cfgKey(root), JSON.stringify(cfg)); else localStorage.removeItem(cfgKey(root)); };
@@ -41,6 +47,7 @@ async function http(server, path, { method = 'GET', body, token, raw, asResponse
 }
 export const createSpace = (server, b) => http(server, '/api/spaces', { method: 'POST', body: b });
 export const joinSpace = (server, b) => http(server, '/api/join', { method: 'POST', body: b });
+export const fetchUsage = (cfg) => http(cfg.serverUrl, '/api/usage', { token: cfg.token });
 export const fetchMe = (cfg) => http(cfg.serverUrl, '/api/me', { token: cfg.token });
 export const renewInvite = (cfg) => http(cfg.serverUrl, '/api/invite/new', { method: 'POST', token: cfg.token });
 
@@ -64,6 +71,9 @@ export class SyncEngine {
     this.feed = new FeedStore(this, this.chat);
     this.pet = new PetStore(this);
     this.lastPartnerWrite = 0;
+    this.lastAcked = 0;
+    this.mediaPending = new Map();   // attachment hash -> seq of the event that mentions it, not yet saved on this device
+    this.mediaBusy = false;
   }
 
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -87,7 +97,7 @@ export class SyncEngine {
     this.cfg = cfg; this.gen++;
     saveConfig(this.store.root, cfg);
     this.meta = (await idb.get(this.k('meta'))) || { lastSeq: 0, known: [], dirty: [], ops: [], blobs: {} };
-    this.meta.known ||= []; this.meta.dirty ||= []; this.meta.ops ||= []; this.meta.blobs ||= {};
+    this.meta.known ||= []; this.meta.dirty ||= []; this.meta.ops ||= []; this.meta.blobs ||= {}; this.meta.acked ||= 0;
     // Chat state is saved next to lastSeq. If it is behind, replay the log from where chat last was complete.
     const chatSeq = await this.chat.load();
     if (chatSeq < this.meta.lastSeq) this.meta.lastSeq = chatSeq;
@@ -95,6 +105,7 @@ export class SyncEngine {
     if (feedSeq < this.meta.lastSeq) this.meta.lastSeq = feedSeq;
     const petSeq = await this.pet.load();
     if (petSeq < this.meta.lastSeq) this.meta.lastSeq = petSeq;
+    await this.rebuildMediaQueue();
     this.store.hooks = {
       created: (p, t) => this.fileCreated(p, t),
       renamed: (f, t, d) => this.fileRenamed(f, t, d),
@@ -117,7 +128,7 @@ export class SyncEngine {
     if (this.ws) { this.ws.onclose = null; try { this.ws.close(); } catch {} this.ws = null; }
     for (const d of this.docs.values()) { clearTimeout(d.persistTimer); clearTimeout(d.mirrorTimer); d.awareness.destroy(); d.ydoc.destroy(); }
     this.docs.clear(); this.outstanding.clear(); this.remoteAware.clear(); this.chat.reset(); this.feed.reset(); this.pet.reset();
-    this.caughtUp = false; this.members = [];
+    this.caughtUp = false; this.members = []; this.lastAcked = 0; this.mediaPending.clear();
     if (this.store.hooks) this.store.hooks = null;
     this.queue = Promise.resolve();
     if (!keepConfig && this.cfg) { saveConfig(this.store.root, null); }
@@ -148,7 +159,7 @@ export class SyncEngine {
     this.ws = ws;
     ws.onopen = () => {
       opened = true; this.failures = 0;
-      this.raw({ t: 'hello', since: this.meta.lastSeq });
+      this.raw({ t: 'hello', since: this.meta.lastSeq, device: deviceId() });
       clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.raw({ t: 'ping' }), 25000);
     };
@@ -185,10 +196,14 @@ export class SyncEngine {
 
   onMessage(m) {
     switch (m.t) {
-      case 'welcome': this.you = m.you; this.members = m.members; this.emit('presence'); break;
+      case 'welcome': this.you = m.you; this.members = m.members; if (m.resync) this.emit('resync'); this.emit('presence'); break;
       case 'event': this.enqueue(() => this.applyEvent(m)); break;
       case 'caught_up': this.enqueue(() => this.afterCatchUp(m.seq)); break;
-      case 'ack': this.onAck(m.id, m.seq); break;
+      case 'ack':
+        // Handled in order with the incoming events: once the server has confirmed my own event N, every earlier
+        // event has already been delivered to me and processed, so this device really has everything up to N.
+        this.enqueue(async () => { this.onAck(m.id, m.seq); if (m.seq && this.meta && m.seq > this.meta.lastSeq) { this.meta.lastSeq = m.seq; this.saveMetaSoon(); } });
+        break;
       case 'typing': this.chat.onTyping(m.from, m.on); break;
       case 'petcmd': this.emit('petcmd', { from: m.from, cmd: m.cmd }); break;
       case 'presence': this.members = m.members; this.emit('presence'); break;
@@ -210,7 +225,7 @@ export class SyncEngine {
     if (info.op) { this.meta.ops = this.meta.ops.filter((o) => o.opId !== info.op); }
     if (info.doc) {
       const still = [...this.outstanding.values()].some((x) => x.doc === info.doc);
-      if (!still && !this.needsFull.has(info.doc)) this.meta.dirty = this.meta.dirty.filter((p) => p !== info.doc);
+      if (!still && !this.needsFull.has(info.doc)) { this.meta.dirty = this.meta.dirty.filter((p) => p !== info.doc); this.emit('pending'); }
     }
     this.saveMetaSoon();
   }
@@ -218,10 +233,23 @@ export class SyncEngine {
   // ------------------------------------------------------------ meta persistence
   saveMetaSoon() {
     clearTimeout(this.metaTimer);
-    this.metaTimer = setTimeout(() => { if (this.cfg && this.meta) { this.chat.persist(); this.feed.persist(); this.pet.persist(); idb.set(this.k('meta'), this.meta).catch(() => {}); } }, 400);
+    this.metaTimer = setTimeout(() => this.flushMeta(), 400);
+  }
+  /** Save everything, and only then tell the server how far this device has safely got. */
+  async flushMeta() {
+    if (!this.cfg || !this.meta) return;
+    // Confirm only up to the first event whose photos or files are not yet saved here.
+    const limit = this.mediaPending.size ? Math.min(...this.mediaPending.values()) - 1 : Infinity;
+    const seq = Math.min(this.meta.lastSeq, limit), cfg = this.cfg;
+    try {
+      await Promise.all([this.chat.persist(), this.feed.persist(), this.pet.persist(), idb.set(this.k('meta'), this.meta)]);
+      if (this.cfg === cfg && this.caughtUp && seq > this.lastAcked && this.raw({ t: 'ack_seq', seq, device: deviceId() })) { this.lastAcked = seq; this.meta.acked = seq; }
+    } catch (e) { console.warn('sync: could not save, so not confirming to the server', e); }
   }
   markKnown(path) { if (!this.meta.known.includes(path)) { this.meta.known.push(path); this.saveMetaSoon(); } }
-  markDirty(path) { if (!this.meta.dirty.includes(path)) { this.meta.dirty.push(path); this.saveMetaSoon(); } }
+  markDirty(path) { if (!this.meta.dirty.includes(path)) { this.meta.dirty.push(path); this.saveMetaSoon(); this.emit('pending'); } }
+  /** Notes with changes that have not reached the server yet. */
+  pendingPaths() { return new Set([...(this.meta?.dirty || []), ...(this.needsFull || []), ...((this.meta?.ops || []).flatMap((o) => [o.path, o.from, o.to].filter(Boolean)))]); }
 
   // ------------------------------------------------------------ documents
   getDoc(path) {
@@ -445,6 +473,7 @@ export class SyncEngine {
     await this.flushOps();
     await this.uploadMissingBlobs();
     this.chat.flush(); this.chat.sendPendingRead(); this.feed.flush(); this.pet.flush();
+    this.pumpMedia();
     for (const d of this.docs.values()) if (d.watching) { this.raw({ t: 'watch', path: d.path }); this.sendAwareness(d, [d.ydoc.clientID]); }
     if (this.curPath) this.raw({ t: 'presence', path: this.curPath });
     this.saveMetaSoon();
@@ -531,6 +560,41 @@ export class SyncEngine {
     const d = await this.getDoc(path);
     if (!d.seeded && d.ytext.length === 0) await this.seedDoc(path, text); else this.applyDiff(d, text);
     d.lastMirrored = text; this.schedulePersist(d);
+  }
+
+  // ------------------------------------------------------------ keeping a copy of the media you are sent
+  /** The server forgets media once every device has it, so fetch it now and confirm only after. */
+  needMedia(hashes, seq) {
+    let added = false;
+    for (const h of hashes) if (!this.mediaPending.has(h)) { this.mediaPending.set(h, seq); added = true; }
+    if (added) this.pumpMedia();
+  }
+  async rebuildMediaQueue() {
+    const me = this.cfg.userId, floor = this.meta.acked || 0;
+    const want = new Map();
+    const add = (v, seq) => { if (seq > floor) for (const h of hashesInOp(v)) if (!want.has(h)) want.set(h, seq); };
+    for (const m of this.chat.msgs.values()) if (m.from !== me) add([m.att, m.preview, m.story], m.seq);
+    for (const p of this.feed.posts.values()) if (p.from !== me) add(p.att, p.seq);
+    for (const s of this.feed.stories.values()) if (s.from !== me) add(s.att, s.seq);
+    for (const [h, seq] of want) if (!(await idb.get(this.k('blob:' + h)).catch(() => null))) this.mediaPending.set(h, seq);
+  }
+  async pumpMedia() {
+    if (this.mediaBusy || !this.cfg) return;
+    this.mediaBusy = true;
+    try {
+      for (const [h] of [...this.mediaPending]) {
+        if (!this.cfg || !this.caughtUp) break;
+        const have = await idb.get(this.k('blob:' + h)).catch(() => null);
+        if (!have) {
+          try { await this.chat.cacheBytes(h, await this.getBlobHttp(h)); }
+          catch (e) {
+            if (e.status !== 404) { clearTimeout(this.mediaRetry); this.mediaRetry = setTimeout(() => this.pumpMedia(), 5000); continue; }
+            // 404: the server no longer has it, so there is nothing more to fetch (restore a backup to recover it).
+          }
+        }
+        this.mediaPending.delete(h); this.saveMetaSoon();
+      }
+    } finally { this.mediaBusy = false; }
   }
 
   /** Live pet command for your partner (never stored). */
