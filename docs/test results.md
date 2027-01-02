@@ -71,3 +71,15 @@ Date 2027-01-02 (Windows)
 The standard `npm run tauri build` compiled `burrow.exe`, then timed out while downloading WiX for MSI packaging. An NSIS packaging attempt also timed out downloading its packaging tools. The executable build passed when run with `--no-bundle`. Installer packages were not produced.
 
 The storage end-to-end check now waits for the server to prune confirmed chat before testing a new device. This avoids a timing dependent assertion while retaining all app behavior and features. A final run used fresh server data for every scenario and passed every assertion.
+
+## Pet page and context menu
+
+Date 2027-01-02 (Windows)
+
+- Removed the wardrobe category tabs, item grid, and mood toggle from the Pet page. The supported choices are listed in `docs/FEATURES.md`. Existing outfit rendering, incoming gift decisions, and sending gifts remain available.
+- Limited the pet right-click menu to the window height and enabled scrolling when it does not fit. Verified in a 260 px test window that scrolling reaches **Quit Burrow**.
+- Kept the existing color values unchanged.
+- `npm test`: 20 passed.
+- `npm run build`: passed.
+- `cargo check` for the Tauri app and relay: passed.
+- `npm run tauri build -- --no-bundle`: passed.

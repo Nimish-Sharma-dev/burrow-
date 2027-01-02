@@ -1,17 +1,16 @@
-// Pet page sections that need your partner: consent and do-not-disturb, wardrobe and gifts,
+// Pet page sections that need your partner: consent and do-not-disturb, gifts,
 // your partner's pet (with live controls), and the nudge inbox.
 import { sync } from '../sync/index.js';
 import { loadSettings, saveSettings } from '../../shared/settings.js';
 import { loadPack, BUNDLED_ID } from '../../shared/petpack.js';
 import { PetSprite } from '../../shared/sprite.js';
-import { SLOTS, ITEMS, SKINS, GIFTABLE, STARTER_SKINS, artUrl, cleanOutfit, itemName } from '../../shared/cosmetics.js';
+import { ITEMS, SKINS, GIFTABLE, STARTER_SKINS, artUrl, cleanOutfit, itemName } from '../../shared/cosmetics.js';
 import { isDnd } from '../../shared/petlogic.js';
 import { toast, askText, esc } from '../vault/dialogs.js';
 
 const ago = (ts) => { const s = (Date.now() - ts) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 
 export function mountPetLink(host, { preview, bridge, openItem }) {
-  let slot = 'hat';
   let partnerSprite = null, partnerPackId = '';
   const S = () => loadSettings();
   const partnerName = () => sync.partner?.name || 'your partner';
@@ -41,7 +40,7 @@ export function mountPetLink(host, { preview, bridge, openItem }) {
   });
   $('#pl-settings').addEventListener('click', (e) => { if (e.target.id === 'pl-1h') saveSettings({ dndUntil: (S().dndUntil || 0) > Date.now() ? 0 : Date.now() + 3600000 }).then(drawSettings); });
 
-  // ================================================================ wardrobe
+  // ================================================================ gifts and outfit display
   function setOutfit(patch) {
     const outfit = cleanOutfit({ ...S().outfit, ...patch });
     saveSettings({ outfit });
@@ -50,24 +49,10 @@ export function mountPetLink(host, { preview, bridge, openItem }) {
     drawWardrobe();
   }
   function drawWardrobe() {
-    const s = S(), o = cleanOutfit(s.outfit);
-    const ownedI = sync.enabled ? sync.pet.ownedItems() : new Set(Object.keys(ITEMS).filter((k) => ITEMS[k].starter));
-    const ownedS = sync.enabled ? sync.pet.ownedSkins() : new Set(STARTER_SKINS);
     const gifts = sync.enabled ? sync.pet.pendingGifts() : [];
-    const tabs = [...SLOTS, { id: 'skin', label: 'Skin' }];
-    let grid = '';
-    if (slot === 'skin') {
-      grid = Object.entries(SKINS).map(([id, k]) => `<button class="wd-item${o.skin === id ? ' on' : ''}${ownedS.has(id) ? '' : ' locked'}" data-skin="${id}" ${ownedS.has(id) ? '' : 'disabled'} aria-pressed="${o.skin === id}"><span class="sw" style="background:${k.swatch}"></span><span>${esc(k.name)}</span>${ownedS.has(id) ? '' : '<small>Not yet</small>'}</button>`).join('');
-    } else {
-      grid = `<button class="wd-item${!o[slot] ? ' on' : ''}" data-item="" aria-pressed="${!o[slot]}"><span class="none">\u2715</span><span>None</span></button>` +
-        Object.entries(ITEMS).filter(([, v]) => v.slot === slot && !v.auto).map(([id, v]) => `<button class="wd-item${o[slot] === id ? ' on' : ''}${ownedI.has(id) ? '' : ' locked'}" data-item="${id}" ${ownedI.has(id) ? '' : 'disabled'} aria-pressed="${o[slot] === id}"><img src="${artUrl(id)}" alt=""><span>${esc(v.name)}</span>${ownedI.has(id) ? '' : '<small>Ask for it</small>'}</button>`).join('');
-    }
-    $('#pl-wardrobe').innerHTML = `<h3>Wardrobe</h3>
+    $('#pl-wardrobe').innerHTML = `<h3>Gifts</h3>
       ${gifts.map((g) => `<div class="wd-gift"><span class="gi">\u{1F381}</span><div><b>${esc(sync.pet.nameOf(g.from))} sent you ${esc(sync.pet.itemLabel(g.item))}</b>${g.note ? `<div class="d">\u201C${esc(g.note)}\u201D</div>` : ''}</div><div class="gb"><button class="btn primary sm" data-gift="${g.id}" data-do="wear">Accept and wear</button><button class="btn sm" data-gift="${g.id}" data-do="keep">Accept</button><button class="btn sm" data-gift="${g.id}" data-do="no">No thanks</button></div></div>`).join('')}
-      <p class="hint">Try things on in the preview. Your outfit shows on your pet and on ${esc(partnerName())}'s screen.</p>
-      <div class="seg wd-tabs" role="tablist">${tabs.map((t) => `<button role="tab" aria-selected="${t.id === slot}" data-slot="${t.id}">${esc(t.label)}</button>`).join('')}</div>
-      <div class="wd-grid">${grid}</div>
-      <div class="row"><div><div class="t">Mood items</div><div class="d">A night cap while it sleeps and a party hat when it celebrates, if its hat slot is empty.</div></div><label class="switch"><input type="checkbox" id="wd-mood" ${o.mood ? 'checked' : ''}><i></i></label></div>
+      <p class="hint">Wardrobe choices are listed in docs/FEATURES.md. Your current outfit and gifts from your partner still appear on your pet.</p>
       ${sync.enabled && sync.partner ? giftBox() : ''}`;
   }
   function partnerOwns(item) {
@@ -83,9 +68,6 @@ export function mountPetLink(host, { preview, bridge, openItem }) {
   }
   $('#pl-wardrobe').addEventListener('click', async (e) => {
     const t = e.target.closest('button'); if (!t) return;
-    if (t.dataset.slot) { slot = t.dataset.slot; drawWardrobe(); return; }
-    if (t.dataset.skin) { setOutfit({ skin: t.dataset.skin }); return; }
-    if (t.dataset.item !== undefined && t.classList.contains('wd-item')) { setOutfit({ [slot]: t.dataset.item }); return; }
     if (t.dataset.gift) {
       const g = sync.pet.gifts.get(t.dataset.gift); if (!g) return;
       sync.pet.answerGift(g.id, t.dataset.do !== 'no');
@@ -101,7 +83,6 @@ export function mountPetLink(host, { preview, bridge, openItem }) {
       if (note !== null) { sync.pet.sendGift(t.dataset.send, note); toast('Gift sent'); drawWardrobe(); }
     }
   });
-  $('#pl-wardrobe').addEventListener('change', (e) => { if (e.target.id === 'wd-mood') setOutfit({ mood: e.target.checked }); });
 
   // ================================================================ partner
   async function drawPartnerSprite() {
