@@ -68,6 +68,7 @@ with sync_playwright() as p:
     A.evaluate("()=>{ window.__sync.cfg.serverUrl='http://localhost:8787'; window.__sync.reconnectNow(); }"); W(A,"window.__sync.status==='online' && window.__sync.pendingPaths().size===0", t=15000)
     A.wait_for_timeout(700); ok('the marker clears once it is delivered', A.evaluate("!document.querySelector('.ti.pend')"))
     W(B,"window.__store.notes.get('Plan.md')?.text.includes('offline edit')", t=8000); ok('the edit reaches the other device', True)
+    ok('the server forgets confirmed chat before a new device joins', until(lambda: q("select count(*) from events where kind='chat'")[0][0]==0))
     # backup, then a brand new device restores its history
     bk=A.evaluate("window.__export()"); ok('backup contains notes, messages and the file', bk['notes']>=3 and bk['messages']==12 and bk['media']>=1)
     open('/tmp/st_backup.zip','wb').write(base64.b64decode(A.evaluate("Object.values(window.__backups)[0]")))
