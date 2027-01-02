@@ -52,3 +52,34 @@ Removed two ineffective dynamic imports on the Connect and Chat pages. The front
 Split the editor and Markdown parser dependencies into separate production chunks. The largest generated JavaScript chunk fell from about 923 kB to 370 kB. The production preview loaded both pages without errors using a simulated Tauri bridge.
 
 The relay's unused `User.name` compiler warning remains. No functional failure was observed from it.
+
+## Full build and end-to-end run
+
+Date 2027-01-02 (Windows)
+
+| Check | Result |
+| --- | --- |
+| `npm test` | Passed, 20 of 20. |
+| `npm run tauri build -- --no-bundle` | Passed. Built the optimized Windows executable. |
+| `cargo build --release` in `server` | Passed. The unused `User.name` warning remains. |
+| Release executable launch | Passed. `Burrow Pet` opened and responded. |
+| `mailbox_test.mjs` | Passed, 15 of 15. |
+| `storage_e2e.py` | Passed, 28 of 28, including a new-device backup and restore flow. |
+| `stores_smoke.py` | Passed, 11 of 11, including feed and connected-pet operations. |
+| `bench.py` | Completed successfully. Results were consistent with the earlier measurements. |
+
+The standard `npm run tauri build` compiled `burrow.exe`, then timed out while downloading WiX for MSI packaging. An NSIS packaging attempt also timed out downloading its packaging tools. The executable build passed when run with `--no-bundle`. Installer packages were not produced.
+
+The storage end-to-end check now waits for the server to prune confirmed chat before testing a new device. This avoids a timing dependent assertion while retaining all app behavior and features. A final run used fresh server data for every scenario and passed every assertion.
+
+## Pet page and context menu
+
+Date 2027-01-02 (Windows)
+
+- Removed the wardrobe category tabs, item grid, and mood toggle from the Pet page. The supported choices are listed in `docs/FEATURES.md`. Existing outfit rendering, incoming gift decisions, and sending gifts remain available.
+- Limited the pet right-click menu to the window height and enabled scrolling when it does not fit. Verified in a 260 px test window that scrolling reaches **Quit Burrow**.
+- Kept the existing color values unchanged.
+- `npm test`: 20 passed.
+- `npm run build`: passed.
+- `cargo check` for the Tauri app and relay: passed.
+- `npm run tauri build -- --no-bundle`: passed.

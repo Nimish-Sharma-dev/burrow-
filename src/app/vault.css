@@ -146,10 +146,12 @@ tr:hover .tbl-x { opacity: 1; } .tbl-x:hover { background: var(--panel-2); color
 .tbl-bar button:hover { background: var(--panel-2); color: var(--ink); }
 
 /* Connect page */
-.connect { max-width: 920px; }
-.connect .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.connect { width: min(100%, 1040px); margin-inline: auto; }
+.connect .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
 @media (max-width: 980px) { .connect .two { grid-template-columns: 1fr; } }
-.connect form { display: grid; gap: 10px; }
+.connect .two > .card { display: flex; flex-direction: column; margin: 0; min-width: 0; }
+.connect form { display: flex; flex: 1; flex-direction: column; gap: 10px; }
+.connect form > .btn { margin-top: auto; }
 .connect label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
 .connect input[type="text"] { padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; }
 .connect .lbl { font-size: 12.5px; color: var(--muted); }
@@ -157,7 +159,7 @@ tr:hover .tbl-x { opacity: 1; } .tbl-x:hover { background: var(--panel-2); color
 .swatches button { width: 24px; height: 24px; border-radius: 50%; background: var(--c); border: 2px solid transparent; cursor: pointer; padding: 0; }
 .swatches button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--c); }
 .err { color: var(--danger); font-size: 13px; margin: 0; line-height: 1.4; } .err[hidden] { display: none; }
-.connect .card { margin-bottom: 14px; }
+.connect > .card { margin-bottom: 14px; }
 .people { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
 .person { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13.5px; }
 .person em { font-style: normal; color: var(--muted); font-size: 12px; } .person em.on { color: var(--ok); }

@@ -7,6 +7,7 @@ body { font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 
 #menu {
   position: absolute; z-index: 10; min-width: 176px; padding: 6px;
+  max-height: calc(100vh - 8px); overflow-y: auto; overscroll-behavior: contain;
   background: #fff8ee; color: #3b2a1c; border: 1px solid #e8d3b6; border-radius: 12px;
   box-shadow: 0 10px 28px rgba(60, 35, 10, .28);
 }
